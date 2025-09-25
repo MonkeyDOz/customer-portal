@@ -1,0 +1,18 @@
+import Layout from '@/Layouts/Layout'
+import NewCustomerForm from '@/Components/NewCustomerForm'
+
+export default function NewCustomer() {
+  const handleCreateCustomer = async (customerData) => {
+    // In a real app, this would make an API call
+    console.log('New customer created:', customerData)
+    
+    // You can add navigation back to customers list here
+    // router.visit('/customers')
+  }
+
+  return (
+    <Layout>
+      <NewCustomerForm onSubmit={handleCreateCustomer} />
+    </Layout>
+  )
+}
