@@ -52,8 +52,9 @@ export default function NewCustomerForm({ onSubmit }) {
   const steps = [
     { id: 1, title: "General Information", description: "Basic customer details" },
     { id: 2, title: "Sales Information", description: "Sales and pricing details" },
-    { id: 3, title: "Billing Information", description: "Payment and billing setup" },
-    { id: 4, title: "Document Requirements", description: "Required documents upload" }
+    { id: 3, title: "Shipping Information", description: "Shipping details" },
+    { id: 4, title: "Billing Information", description: "Payment and billing setup" },
+    { id: 5, title: "Document Requirements", description: "Required documents upload" }
   ]
 
   const form = useForm({
@@ -295,6 +296,29 @@ export default function NewCustomerForm({ onSubmit }) {
 
                 <FormField
                   control={form.control}
+                  name="businessStyle"
+                  rules={{ required: "Business style is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Business Style *</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="Enter business style"
+                          className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                          }`}
+                          {...field} 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="taxIdentificationNumber"
                   rules={{ required: "Tax Identification Number is required" }}
                   render={({ field }) => (
@@ -316,18 +340,19 @@ export default function NewCustomerForm({ onSubmit }) {
                   )}
                 />
               </div>
+              
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
                 <FormField
                   control={form.control}
-                  name="billingAddress"
-                  rules={{ required: "Billing address is required" }}
+                  name="Street"
+                  rules={{ required: "Street is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Billing Address *</FormLabel>
+                      <FormLabel>Street *</FormLabel>
                       <FormControl>
-                        <Textarea 
-                          placeholder="Enter billing address"
+                        <Input 
+                          placeholder="Enter street number"
                           className={`transition-colors duration-200 ${
                             theme === 'dark' 
                               ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
@@ -342,22 +367,117 @@ export default function NewCustomerForm({ onSubmit }) {
                   )}
                 />
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 <FormField
                   control={form.control}
-                  name="shippingAddress"
-                  rules={{ required: "Shipping address is required" }}
+                  name="HouseNumber"
+                  rules={{ required: "House number is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Shipping Address *</FormLabel>
+                      <FormLabel>House Number *</FormLabel>
                       <FormControl>
-                        <Textarea 
-                          placeholder="Enter shipping address"
+                        <Input 
+                          placeholder="Enter House Number"
                           className={`transition-colors duration-200 ${
                             theme === 'dark' 
                               ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
                               : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
                           }`}
-                          rows={3}
+                          {...field} 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />      
+              </div>
+
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                <FormField
+                  control={form.control}
+                  name="PostalCode"
+                  rules={{ required: "Postal code is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Postal Code *</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="Enter Postal Code"
+                          className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                          }`}
+                          {...field} 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+       
+                <FormField
+                  control={form.control}
+                  name="City"
+                  rules={{ required: "City is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>City *</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="Enter City"
+                          className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                          }`}
+                          {...field} 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="Country"
+                  rules={{ required: "Country is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Country *</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="PH"
+                          className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                          }`}
+                          {...field} 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+       
+                <FormField
+                  control={form.control}
+                  name="Region"
+                  rules={{ required: "Region is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Region *</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="Enter Region"
+                          className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                          }`}
                           {...field} 
                         />
                       </FormControl>
@@ -366,86 +486,25 @@ export default function NewCustomerForm({ onSubmit }) {
                   )}
                 />
               </div>
+              
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-                <FormField
-                  control={form.control}
-                  name="openingHours"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Opening Hours</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="e.g., 9:00 AM - 6:00 PM"
-                          className={`transition-colors duration-200 ${
-                            theme === 'dark' 
-                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
-                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
-                          }`}
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                
 
-                <FormField
-                  control={form.control}
-                  name="deliveryDay"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Delivery Day</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="e.g., Monday, Wednesday, Friday"
-                          className={`transition-colors duration-200 ${
-                            theme === 'dark' 
-                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
-                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
-                          }`}
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="businessStyle"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Business Style</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="Enter business style"
-                          className={`transition-colors duration-200 ${
-                            theme === 'dark' 
-                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
-                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
-                          }`}
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
               </div>
 
+             
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 <FormField
                   control={form.control}
-                  name="contactPerson"
-                  rules={{ required: "Contact person is required" }}
+                  name="TelephoneNumber"
+                  rules={{ required: "Telephone number is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Contact Person *</FormLabel>
+                      <FormLabel>Telephone Number *</FormLabel>
                       <FormControl>
                         <Input 
-                          placeholder="Enter contact person name"
+                          placeholder="Enter Telephone Number"
                           className={`transition-colors duration-200 ${
                             theme === 'dark' 
                               ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
@@ -465,11 +524,11 @@ export default function NewCustomerForm({ onSubmit }) {
                   rules={{ required: "Contact number is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Contact Number *</FormLabel>
+                      <FormLabel>Default Mobile Number *</FormLabel>
                       <FormControl>
                         <Input 
                           type="tel"
-                          placeholder="Enter contact number"
+                          placeholder="Enter mobile number"
                           className={`transition-colors duration-200 ${
                             theme === 'dark' 
                               ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
@@ -524,53 +583,16 @@ export default function NewCustomerForm({ onSubmit }) {
               }`}>
                 SALES INFORMATION
               </h3>
-              
-              <div className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="divisions"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Division</FormLabel>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                        {divisions.map((division) => (
-                          <div key={division} className="flex items-center space-x-2">
-                            <Checkbox
-                              id={division}
-                              checked={field.value?.includes(division)}
-                              onCheckedChange={(checked) => {
-                                const currentValues = field.value || []
-                                if (checked) {
-                                  field.onChange([...currentValues, division])
-                                } else {
-                                  field.onChange(currentValues.filter(v => v !== division))
-                                }
-                              }}
-                            />
-                            <Label 
-                              htmlFor={division}
-                              className={`text-sm transition-colors duration-200 ${
-                                theme === 'dark' ? 'text-slate-300' : 'text-slate-700'
-                              }`}
-                            >
-                              {division}
-                            </Label>
-                          </div>
-                        ))}
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-                <FormField
+
+              <FormField
                   control={form.control}
-                  name="distributionChannel"
+                  name="SalesOrg"
+                  rules={{ required: "Sales organization is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Distribution Channel</FormLabel>
+                      <FormLabel>Sales Organization *</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
                           <SelectTrigger className={`transition-colors duration-200 ${
@@ -582,23 +604,100 @@ export default function NewCustomerForm({ onSubmit }) {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="direct">Direct</SelectItem>
-                          <SelectItem value="retail">Retail</SelectItem>
-                          <SelectItem value="wholesale">Wholesale</SelectItem>
-                          <SelectItem value="online">Online</SelectItem>
+                          <SelectItem value="direct">The Laguna Creamery Inc.</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                /> 
+
+                <FormField
+                  control={form.control}
+                  name="distributionChannel"
+                  rules={{ required: "Distribution channel is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Distribution Channel *</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}>
+                            <SelectValue placeholder="Select distribution channel" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="KAS1">KAS 1</SelectItem>
+                          <SelectItem value="KAS2">KAS 2</SelectItem>
+                          <SelectItem value="KAS3">KAS 3</SelectItem>
+                          <SelectItem value="KAS4">KAS 4</SelectItem>
+                          <SelectItem value="KAS5">KAS 5</SelectItem>
+                          <SelectItem value="CORPORATE">CORPORATE</SelectItem>
+                          <SelectItem value="DISTRIBUTOR">DISTRIBUTOR</SelectItem>
+                          <SelectItem value="REGIONALKEYACCOUNT">REGIONAL KEY ACCOUNT</SelectItem>
+                          <SelectItem value="SSG">SSG</SelectItem>
+                          <SelectItem value="CONVENIENTSTORE">CONVENIENT STORE</SelectItem>
+                          <SelectItem value="HORECA">HORECA</SelectItem>
+                          <SelectItem value="COMMUNITYRESELLER">COMMUNITY RESELLER</SelectItem>
+                          <SelectItem value="E-COMMERCE">E-COMMERCE</SelectItem>
+                          <SelectItem value="RETAIL">RETAIL</SelectItem>
+                          <SelectItem value="SUBSCRIPTION">SUBSCRIPTION</SelectItem>
+                          <SelectItem value="PRIVATECOMPANY">PRIVATE COMPANY</SelectItem>
+                          <SelectItem value="MILKSUBSCRIPTION">MILK SUBSCRIPTION</SelectItem>  
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                /> 
+
+                <FormField
+                  control={form.control}
+                  name="division"
+                  rules={{ required: "Division is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Division *</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}>
+                            <SelectValue placeholder="Select division" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="modern_trade">MODERN TRADE</SelectItem>
+                          <SelectItem value="general_trade">GENERAL TRADE</SelectItem>
+                          <SelectItem value="omni_channel">OMNI-CHANNEL</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
+              </div>
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                
+              </div>
 
-                <FormField
+              
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+
+              <FormField
                   control={form.control}
                   name="customerGroup"
+                  rules={{ required: "Customer group is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Customer Group</FormLabel>
+                      <FormLabel>Customer Group *</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
                           <SelectTrigger className={`transition-colors duration-200 ${
@@ -619,15 +718,14 @@ export default function NewCustomerForm({ onSubmit }) {
                     </FormItem>
                   )}
                 />
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 <FormField
                   control={form.control}
                   name="salesOffice"
+                  rules={{ required: "Sales office is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Sales Office</FormLabel>
+                      <FormLabel>Sales Office *</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
                           <SelectTrigger className={`transition-colors duration-200 ${
@@ -639,9 +737,76 @@ export default function NewCustomerForm({ onSubmit }) {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="main">Main Office</SelectItem>
-                          <SelectItem value="branch1">Branch 1</SelectItem>
-                          <SelectItem value="branch2">Branch 2</SelectItem>
+                          <SelectItem value="industry">INDUSTRY</SelectItem>
+                          <SelectItem value="retail">RETAIL</SelectItem>
+                          <SelectItem value="airlines">AIRLINES</SelectItem>
+                          <SelectItem value="all-day-marts-inc">ALL DAY MARTS INC.</SelectItem>
+                          <SelectItem value="all-days-retail-concepts">ALL DAYS RETAIL CONCEPTS</SelectItem>
+                          <SelectItem value="ayagold-retailers-inc">AYAGOLD RETAILERS INC.</SelectItem>
+                          <SelectItem value="bakery-bread-shops">BAKERY & BREAD SHOPS</SelectItem>
+                          <SelectItem value="bar-and-restaurants">BAR AND RESTAURANTS</SelectItem>
+                          <SelectItem value="canteens">CANTEENS</SelectItem>
+                          <SelectItem value="catering-services">CATERING SERVICES</SelectItem>
+                          <SelectItem value="coffee-shops">COFFEE SHOPS</SelectItem>
+                          <SelectItem value="community-resellers">COMMUNITY RESELLERS</SelectItem>
+                          <SelectItem value="convenience-stores">CONVENIENCE STORES</SelectItem>
+                          <SelectItem value="distributors">DISTRIBUTORS</SelectItem>
+                          <SelectItem value="e-commerce">E-COMMERCE</SelectItem>
+                          <SelectItem value="ednas-pasalubong-center">EDNA'S PASALUBONG CENTER</SelectItem>
+                          <SelectItem value="events-and-parties">EVENTS AND PARTIES</SelectItem>
+                          <SelectItem value="fisher-retail-inc">FISHER RETAIL INC.</SelectItem>
+                          <SelectItem value="gabriels-meats-and-products">GABRIEL'S MEATS AND PRODUCTS</SelectItem>
+                          <SelectItem value="gasoline-stations">GASOLINE STATIONS</SelectItem>
+                          <SelectItem value="grand-union-supermarket">GRAND UNION SUPERMARKET</SelectItem>
+                          <SelectItem value="grocery">GROCERY</SelectItem>
+                          <SelectItem value="hotels">HOTELS</SelectItem>
+                          <SelectItem value="k5-distribution">K5 DISTRIBUTION</SelectItem>
+                          <SelectItem value="kareila-management-corporation">KAREILA MANAGEMENT CORPORATION</SelectItem>
+                          <SelectItem value="landmark-supermarket">LANDMARK SUPERMARKET</SelectItem>
+                          <SelectItem value="merry-mart-grocery">MERRY MART GROCERY</SelectItem>
+                          <SelectItem value="metro-pacific-group">METRO PACIFIC GROUP</SelectItem>
+                          <SelectItem value="metro-retail-stores">METRO RETAIL STORES</SelectItem>
+                          <SelectItem value="milk-tea-shops">MILK TEA SHOPS</SelectItem>
+                          <SelectItem value="minimart">MINIMART</SelectItem>
+                          <SelectItem value="nccc-supermarkets">NCCC SUPERMARKETS</SelectItem>
+                          <SelectItem value="other-customers">OTHER CUSTOMERS</SelectItem>
+                          <SelectItem value="other-supermarkets">OTHER SUPERMARKETS</SelectItem>
+                          <SelectItem value="pasalubong-centers">PASALUBONG CENTERS</SelectItem>
+                          <SelectItem value="pharmacy">PHARMACY</SelectItem>
+                          <SelectItem value="pop-up-stores">POP-UP STORES</SelectItem>
+                          <SelectItem value="puregold-price-club">PUREGOLD PRICE CLUB</SelectItem>
+                          <SelectItem value="ralphs-wine-and-spirits">RALPH'S WINE AND SPIRITS</SelectItem>
+                          <SelectItem value="robinsons-group">ROBINSONS GROUP</SelectItem>
+                          <SelectItem value="royal-duty-free">ROYAL DUTY FREE</SelectItem>
+                          <SelectItem value="sari-sari-stores">SARI-SARI STORES</SelectItem>
+                          <SelectItem value="sm-group">SM GROUP</SelectItem>
+                          <SelectItem value="southeast-asia-retail">SOUTHEAST ASIA RETAIL</SelectItem>
+                          <SelectItem value="subscription-services">SUBSCRIPTION SERVICES</SelectItem>
+                          <SelectItem value="tencav-corporation">TENCAV CORPORATION</SelectItem>
+                          <SelectItem value="waltermart-supermarket">WALTERMART SUPERMARKET</SelectItem>
+                          <SelectItem value="catv">CATV</SelectItem>
+                          <SelectItem value="complimentaries">COMPLIMENTARIES</SelectItem>
+                          <SelectItem value="ever">EVER</SelectItem>
+                          <SelectItem value="gaisano">GAISANO</SelectItem>
+                          <SelectItem value="landmark">LANDMARK</SelectItem>
+                          <SelectItem value="landmark-group">LANDMARK GROUP</SelectItem>
+                          <SelectItem value="liquor-shops">LIQUOR SHOPS</SelectItem>
+                          <SelectItem value="meatshops">MEATSHOPS</SelectItem>
+                          <SelectItem value="mpic-group">MPIC GROUP</SelectItem>
+                          <SelectItem value="ng-chain-group">NG CHAIN GROUP</SelectItem>
+                          <SelectItem value="pioneer-centre">PIONEER CENTRE</SelectItem>
+                          <SelectItem value="sm-prime-holdings-inc">SM PRIME HOLDINGS INC.</SelectItem>
+                          <SelectItem value="village-delivery">VILLAGE DELIVERY</SelectItem>
+                          <SelectItem value="waltermart">WALTERMART</SelectItem>
+                          <SelectItem value="private-company">PRIVATE COMPANY</SelectItem>
+                          <SelectItem value="schools">SCHOOLS</SelectItem>
+                          <SelectItem value="llaollao-ph">LLAOLLAO PH</SelectItem>
+                          <SelectItem value="domestic">DOMESTIC</SelectItem>
+                          <SelectItem value="intercompany">INTERCOMPANY</SelectItem>
+                          <SelectItem value="foreign">FOREIGN</SelectItem>
+                          <SelectItem value="employee">EMPLOYEE</SelectItem>
+                          <SelectItem value="senior-citizens">SENIOR CITIZENS</SelectItem>
+                          <SelectItem value="person-with-disability">PERSON WITH DISABILITY</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -652,9 +817,10 @@ export default function NewCustomerForm({ onSubmit }) {
                 <FormField
                   control={form.control}
                   name="salesGroup"
+                  rules={{ required: "Sales group is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Sales Group</FormLabel>
+                      <FormLabel>Sales Group *</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
                           <SelectTrigger className={`transition-colors duration-200 ${
@@ -676,40 +842,19 @@ export default function NewCustomerForm({ onSubmit }) {
                   )}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="salesAgent"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Sales Agent</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger className={`transition-colors duration-200 ${
-                            theme === 'dark' 
-                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                              : 'bg-white border-slate-300 text-slate-900'
-                          }`}>
-                            <SelectValue placeholder="Select sales agent" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="agent1">John Doe</SelectItem>
-                          <SelectItem value="agent2">Jane Smith</SelectItem>
-                          <SelectItem value="agent3">Mike Johnson</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
               </div>
 
+              
+
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               <FormField
                 control={form.control}
-                name="pricing"
+                name="pricegroup"
+                rules={{ required: "Price group is required" }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Pricing</FormLabel>
+                    <FormLabel>Price Group *</FormLabel>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
                         <SelectTrigger className={`transition-colors duration-200 ${
@@ -731,99 +876,114 @@ export default function NewCustomerForm({ onSubmit }) {
                 )}
               />
 
-              {/* Trade Discount Section */}
-              <div className="space-y-4 p-4 border rounded-lg" style={{borderColor: theme === 'dark' ? '#374151' : '#e5e7eb'}}>
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="withTradeDiscount"
-                    checked={withTradeDiscount}
-                    onCheckedChange={setWithTradeDiscount}
-                  />
-                  <Label 
-                    htmlFor="withTradeDiscount"
-                    className={`text-sm font-medium transition-colors duration-200 ${
-                      theme === 'dark' ? 'text-slate-300' : 'text-slate-700'
-                    }`}
-                  >
-                    With Trade Discount?
-                  </Label>
-                </div>
-
-                {withTradeDiscount && (
-                  <div className="space-y-4 ml-6">
-                    <FormField
-                      control={form.control}
-                      name="discount"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Discount (%)</FormLabel>
-                          <FormControl>
-                            <Input 
-                              type="number"
-                              placeholder="Enter discount percentage"
-                              className={`transition-colors duration-200 ${
-                                theme === 'dark' 
-                                  ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
-                                  : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
-                              }`}
-                              {...field} 
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="tradeDiscountAgreement"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Signed Trade Discount Agreement</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.doc,.docx"
-                                onChange={(e) => handleFileUpload('tradeDiscountAgreement', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
+              <FormField
+                control={form.control}
+                name="custpriceproced"
+                rules={{ required: "Customer price procedure is required" }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Price Procedure *</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger className={`transition-colors duration-200 ${
+                          theme === 'dark' 
+                            ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                            : 'bg-white border-slate-300 text-slate-900'
+                        }`}>
+                          <SelectValue placeholder="Select customer price procedure" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="standard">Standard Pricing</SelectItem>
+                        <SelectItem value="volume">Volume Discount</SelectItem>
+                        <SelectItem value="contract">Contract Pricing</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
                 )}
-              </div>
-
-              {/* Trade Asset Request */}
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="withTradeAssetRequest"
-                  checked={withTradeAssetRequest}
-                  onCheckedChange={setWithTradeAssetRequest}
-                />
-                <Label 
-                  htmlFor="withTradeAssetRequest"
-                  className={`text-sm font-medium transition-colors duration-200 ${
-                    theme === 'dark' ? 'text-slate-300' : 'text-slate-700'
-                  }`}
-                >
-                  With Trade Asset Request?
-                </Label>
+              />        
               </div>
             </div>
             )}
 
-            {/* Step 3: BILLING INFORMATION */}
+            {/* Step 3: SHIPPING INFORMATION */}
             {currentStep === 3 && (
+            <div className="space-y-4 sm:space-y-6">
+              <h3 className={`text-base sm:text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
+                theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
+              }`}>
+                SHIPPING INFORMATION
+              </h3>
+
+              <div className="grid grid-cols-1 gap-3 sm:gap-4">
+              <FormField
+                  control={form.control}
+                  name="deliveringPlant"
+                  rules={{ required: "Delivering plant is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Delivering Plant *</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}>
+                            <SelectValue placeholder="Select delivering plant" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="premium">Premium</SelectItem>
+                          <SelectItem value="standard">Standard</SelectItem>
+                          <SelectItem value="basic">Basic</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="shippingConditions"
+                  rules={{ required: "Shipping conditions is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Shipping Conditions *</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}>
+                            <SelectValue placeholder="Select shipping conditions" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="premium">Premium</SelectItem>
+                          <SelectItem value="standard">Standard</SelectItem>
+                          <SelectItem value="basic">Basic</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              {/* Optional: shipping options often live here, but you already collect these in Sales Information */}
+              {/* deliveringPlant / shippingConditions are already in Step 2 */}
+            </div>
+            )}
+
+            
+           
+
+            {/* Step 4: BILLING INFORMATION */}
+            {currentStep === 4 && (
             <div className="space-y-4 sm:space-y-6">
               <h3 className={`text-base sm:text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
                 theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
@@ -834,10 +994,11 @@ export default function NewCustomerForm({ onSubmit }) {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 <FormField
                   control={form.control}
-                  name="customerType"
+                  name="paymentTerms"
+                  rules={{ required: "Payment terms is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Customer Type</FormLabel>
+                      <FormLabel>Payment Terms *</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
                           <SelectTrigger className={`transition-colors duration-200 ${
@@ -845,7 +1006,7 @@ export default function NewCustomerForm({ onSubmit }) {
                               ? 'bg-slate-700 border-slate-600 text-slate-100' 
                               : 'bg-white border-slate-300 text-slate-900'
                           }`}>
-                            <SelectValue placeholder="Select customer type" />
+                            <SelectValue placeholder="Select Payment Terms" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -861,10 +1022,11 @@ export default function NewCustomerForm({ onSubmit }) {
 
                 <FormField
                   control={form.control}
-                  name="modeOfPayment"
+                  name="creditControlArea"
+                  rules={{ required: "Credit control area is required" }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Mode of Payment</FormLabel>
+                      <FormLabel>Credit Control Area *</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
                           <SelectTrigger className={`transition-colors duration-200 ${
@@ -872,7 +1034,65 @@ export default function NewCustomerForm({ onSubmit }) {
                               ? 'bg-slate-700 border-slate-600 text-slate-100' 
                               : 'bg-white border-slate-300 text-slate-900'
                           }`}>
-                            <SelectValue placeholder="Select payment mode" />
+                            <SelectValue placeholder="Select Credit Control Area" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="cash">Cash</SelectItem>
+                          <SelectItem value="check">Check</SelectItem>
+                          <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
+                          <SelectItem value="credit_card">Credit Card</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="accAssesmentGroup"
+                  rules={{ required: "Credit control area is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Account Assesment Group</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}>
+                            <SelectValue placeholder="Select Account Assesment Group" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="cash">Cash</SelectItem>
+                          <SelectItem value="check">Check</SelectItem>
+                          <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
+                          <SelectItem value="credit_card">Credit Card</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="taxClass"
+                  rules={{ required: "Credit control area is required" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tax Class</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}>
+                            <SelectValue placeholder="Select Tax Class" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -889,29 +1109,9 @@ export default function NewCustomerForm({ onSubmit }) {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-                <FormField
-                  control={form.control}
-                  name="requestedPaymentTerm"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Requested Payment Term</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="e.g., Net 30, Net 60"
-                          className={`transition-colors duration-200 ${
-                            theme === 'dark' 
-                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
-                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
-                          }`}
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                
 
-                <FormField
+                {/* <FormField
                   control={form.control}
                   name="billingDocuments"
                   render={({ field }) => (
@@ -935,399 +1135,51 @@ export default function NewCustomerForm({ onSubmit }) {
                       <FormMessage />
                     </FormItem>
                   )}
-                />
+                /> */}
               </div>
             </div>
             )}
 
-            {/* Step 4: BASIC DOCUMENTARY REQUIREMENTS */}
-            {currentStep === 4 && (
+            {/* Step 5: BIR 2303 FORM Upload */}
+            {currentStep === 5 && (
             <div className="space-y-4 sm:space-y-6">
               <h3 className={`text-base sm:text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
                 theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
               }`}>
-                BASIC (MINIMUM) DOCUMENTARY REQUIREMENTS
+                BIR 2303 FORM
               </h3>
               
               <FormField
                 control={form.control}
-                name="businessType"
-                rules={{ required: "Business type is required" }}
+                name="bir2303Form"
+                rules={{ required: "BIR 2303 Form is required" }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Customer Business Type *</FormLabel>
-                    <Select onValueChange={(value) => {
-                      field.onChange(value)
-                      setBusinessType(value)
-                    }} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger className={`transition-colors duration-200 ${
-                          theme === 'dark' 
-                            ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                            : 'bg-white border-slate-300 text-slate-900'
-                        }`}>
-                          <SelectValue placeholder="Select business type" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {businessTypes.map((type) => (
-                          <SelectItem key={type} value={type.toLowerCase().replace(/\s+/g, '_')}>
-                            {type}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <FormLabel>BIR Form 2303 (Certificate of Registration) *</FormLabel>
+                    <FormControl>
+                      <div className="flex items-center gap-2">
+                        <Input 
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png"
+                          onChange={(e) => handleFileUpload('bir2303Form', e.target.files[0])}
+                          className={`transition-colors duration-200 ${
+                            theme === 'dark' 
+                              ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}
+                        />
+                        <Upload className="h-4 w-4 text-slate-500" />
+                      </div>
+                    </FormControl>
                     <FormMessage />
+                    <p className={`text-sm ${
+                      theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                    }`}>
+                      Accepted formats: PDF, JPG, JPEG, PNG
+                    </p>
                   </FormItem>
                 )}
               />
-
-              {/* RESELLER Documents */}
-              {businessType === 'reseller' && (
-                <div className="space-y-4 p-4 border rounded-lg" style={{borderColor: theme === 'dark' ? '#374151' : '#e5e7eb'}}>
-                  <h4 className={`font-medium transition-colors duration-200 ${
-                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                  }`}>RESELLER Documents</h4>
-                  
-                  <div className="space-y-4">
-                    <FormField
-                      control={form.control}
-                      name="resellerBirForm"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Certificate of Registration (BIR Form 2303) or Tax Identification Number ID</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('resellerBirForm', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="resellerValidIds"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>2 Valid IDs</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                multiple
-                                onChange={(e) => handleFileUpload('resellerValidIds', e.target.files)}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="resellerProofOfLocation"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Proof of location of business office AND delivery</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('resellerProofOfLocation', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* SOLE PROPRIETOR Documents */}
-              {businessType === 'sole_proprietor' && (
-                <div className="space-y-4 p-4 border rounded-lg" style={{borderColor: theme === 'dark' ? '#374151' : '#e5e7eb'}}>
-                  <h4 className={`font-medium transition-colors duration-200 ${
-                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                  }`}>SOLE PROPRIETOR Documents</h4>
-                  
-                  <div className="space-y-4">
-                    <FormField
-                      control={form.control}
-                      name="soleProprietorBirForm"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Certificate of Registration (BIR Form 2303)</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('soleProprietorBirForm', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="soleProprietorValidIds"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>2 Valid IDs</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                multiple
-                                onChange={(e) => handleFileUpload('soleProprietorValidIds', e.target.files)}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="soleProprietorPaw"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Signed PAW</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('soleProprietorPaw', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="soleProprietorEndorsement"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Written Endorsement</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('soleProprietorEndorsement', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="soleProprietorBusinessPermit"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Business Permit</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('soleProprietorBusinessPermit', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* PARTNERSHIP OR CORPORATION Documents */}
-              {businessType === 'partnership_or_corporation' && (
-                <div className="space-y-4 p-4 border rounded-lg" style={{borderColor: theme === 'dark' ? '#374151' : '#e5e7eb'}}>
-                  <h4 className={`font-medium transition-colors duration-200 ${
-                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                  }`}>PARTNERSHIP OR CORPORATION Documents</h4>
-                  
-                  <div className="space-y-4">
-                    <FormField
-                      control={form.control}
-                      name="partnershipBirForm"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Certificate of Registration (BIR Form 2303)</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('partnershipBirForm', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="partnershipProofOfLocation"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Proof of location of business office AND delivery</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('partnershipProofOfLocation', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="partnershipArticles"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Article of Partnership or Incorporation</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('partnershipArticles', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="partnershipBusinessPermit"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Business Permit</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center gap-2">
-                              <Input 
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('partnershipBusinessPermit', e.target.files[0])}
-                                className={`transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300 text-slate-900'
-                                }`}
-                              />
-                              <Upload className="h-4 w-4 text-slate-500" />
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                </div>
-              )}
             </div>
             )}
 
