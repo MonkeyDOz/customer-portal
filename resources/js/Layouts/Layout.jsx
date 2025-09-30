@@ -10,14 +10,17 @@ import {
   Sun,
   Moon,
   Menu,
-  X
+  X,
+  User,
+  Receipt
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
 import { useState } from 'react'
 
-export default function Layout({ children }) {
+export default function Layout({ children, auth }) {
   const { theme, toggleTheme } = useTheme()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const user = auth?.user
 
   return (
     <div className={`flex h-screen transition-colors duration-200 ${
@@ -98,6 +101,18 @@ export default function Layout({ children }) {
             Customers
           </Link>
           <Link 
+            href="/disbursements" 
+            className={`w-full justify-start gap-3 h-11 text-left transition-all duration-200 rounded-lg flex items-center px-3 py-2 text-sm font-medium ${
+              theme === 'dark'
+                ? 'text-slate-300 hover:text-slate-100 hover:bg-slate-700'
+                : 'text-slate-600 hover:text-slate-800 hover:bg-slate-100'
+            }`}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <Receipt className="h-4 w-4" />
+            Disbursements
+          </Link>
+          <Link 
             href="/settings" 
             className={`w-full justify-start gap-3 h-11 text-left transition-all duration-200 rounded-lg flex items-center px-3 py-2 text-sm font-medium ${
               theme === 'dark'
@@ -114,6 +129,42 @@ export default function Layout({ children }) {
         <div className={`mx-4 h-px transition-colors duration-200 ${
           theme === 'dark' ? 'bg-slate-700' : 'bg-slate-200'
         }`}></div>
+
+        {/* User Profile Section */}
+        <div className={`p-4 border-b transition-colors duration-200 ${
+          theme === 'dark' ? 'border-slate-700' : 'border-slate-200'
+        }`}>
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors duration-200 ${
+              theme === 'dark' ? 'bg-slate-700' : 'bg-slate-100'
+            }`}>
+              <User className={`h-5 w-5 transition-colors duration-200 ${
+                theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+              }`} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className={`text-sm font-medium truncate transition-colors duration-200 ${
+                theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+              }`}>
+                {user?.name || 'User'}
+              </p>
+              <p className={`text-xs truncate transition-colors duration-200 ${
+                theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+              }`}>
+                {user?.email || 'user@example.com'}
+              </p>
+              {user?.status && (
+                <div className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium mt-1 ${
+                  user.status === 'available' 
+                    ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                    : 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
+                }`}>
+                  {user.status}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* Theme Toggle */}
         <div className="p-4">

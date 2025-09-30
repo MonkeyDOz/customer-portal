@@ -64,7 +64,7 @@ const sampleCustomers = [
   }
 ]
 
-export default function Customers() {
+export default function Customers({ auth }) {
   const { theme } = useTheme()
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false)
   const [showNewPartyForm, setShowNewPartyForm] = useState(false)
@@ -96,7 +96,7 @@ export default function Customers() {
   }
 
   return (
-    <Layout>
+    <Layout auth={auth}>
       <div className="space-y-8">
         {/* Header Section */}
         <div className={`rounded-2xl p-4 sm:p-6 lg:p-8 text-white shadow-lg transition-colors duration-200 ${

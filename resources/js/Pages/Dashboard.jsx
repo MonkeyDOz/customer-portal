@@ -87,11 +87,11 @@ const getChartConfig = (theme) => ({
   },
 })
 
-export default function Dashboard() {
+export default function Dashboard({ auth }) {
   const { theme } = useTheme()
 
   return (
-    <Layout>
+    <Layout auth={auth}>
       <div className="space-y-8">
         {/* Header */}
         <div className={`rounded-2xl p-4 sm:p-6 lg:p-8 text-white shadow-lg transition-colors duration-200 ${

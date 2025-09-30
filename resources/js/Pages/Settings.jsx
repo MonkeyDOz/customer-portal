@@ -29,7 +29,7 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTheme } from '@/contexts/ThemeContext'
 
-export default function Settings() {
+export default function Settings({ auth }) {
   const { theme } = useTheme()
   const [showCurrentPassword, setShowCurrentPassword] = useState(false)
   const [showNewPassword, setShowNewPassword] = useState(false)
@@ -66,7 +66,7 @@ export default function Settings() {
   }
 
   return (
-    <Layout>
+    <Layout auth={auth}>
       <div className="space-y-8">
         {/* Header */}
         <div className={`rounded-2xl p-4 sm:p-6 lg:p-8 text-white shadow-lg transition-colors duration-200 ${

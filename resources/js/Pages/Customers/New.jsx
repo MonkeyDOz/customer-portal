@@ -1,7 +1,7 @@
 import Layout from '@/Layouts/Layout'
 import NewCustomerForm from '@/Components/NewCustomerForm'
 
-export default function NewCustomer() {
+export default function NewCustomer({ auth }) {
   const handleCreateCustomer = async (customerData) => {
     // In a real app, this would make an API call
     console.log('New customer created:', customerData)
@@ -11,7 +11,7 @@ export default function NewCustomer() {
   }
 
   return (
-    <Layout>
+    <Layout auth={auth}>
       <NewCustomerForm onSubmit={handleCreateCustomer} />
     </Layout>
   )
