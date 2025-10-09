@@ -110,6 +110,83 @@ export default function Disbursements({ auth, financialRequests = [], categorize
     }
   }
 
+  // Get workflow gauge data excluding requestor (sequence = 1)
+  const getWorkflowGaugeData = (request) => {
+    if (!request.workflowData) return { currentStep: 0, totalSteps: 0, progress: 0, steps: [] }
+    
+    const { processStatus = {}, approverSteps = {}, totalSteps: templateTotalSteps = 0 } = request.workflowData
+    
+    // Calculate total steps excluding sequence 1 (requestor)
+    // If we have template total steps, subtract 1 for requestor
+    // Otherwise, count all sequences and subtract 1
+    const allSequences = Object.keys(approverSteps).map(s => parseInt(s)).sort((a, b) => a - b)
+    const hasRequestorSequence = allSequences.includes(1)
+    const totalSteps = templateTotalSteps > 0 ? 
+      (hasRequestorSequence ? templateTotalSteps - 1 : templateTotalSteps) :
+      (hasRequestorSequence ? allSequences.length - 1 : allSequences.length)
+    
+    // Filter out sequence 1 (requestor) and create steps array
+    const filteredSequences = Object.entries(approverSteps)
+      .filter(([sequence]) => sequence !== '1')
+      .sort(([a], [b]) => parseInt(a) - parseInt(b))
+    
+    let completedSteps = 0
+    let currentStep = 0
+    const steps = []
+    
+    filteredSequences.forEach(([sequence, actors], index) => {
+      let stepIsCompleted = false
+      let currentActor = ''
+      
+      // Check if any actor in this step has approved
+      actors.forEach(actor => {
+        const statusKey = `${sequence}|${actor.actor_id}|${actor.action}`
+        const status = processStatus[statusKey]
+        const statusUpper = status?.toUpperCase() || ''
+        
+        if (statusUpper === 'APPROVED' || statusUpper === 'DONE' || statusUpper === 'SUBMIT' || statusUpper === 'SUBMITTED') {
+          stepIsCompleted = true
+        }
+        currentActor = actor.actor_id || actor.action || 'Unknown'
+      })
+      
+      // Map sequence to step names
+      const stepName = sequence === '2' ? 'Cost Center Head' :
+                     sequence === '3' ? 'Accounting Head' :
+                     sequence === '4' ? 'Controller' :
+                     sequence === '5' ? 'Cashier' :
+                     sequence === '6' ? 'Finance Director' :
+                     `Step ${sequence}`
+      
+      steps.push({
+        sequence: parseInt(sequence),
+        name: stepName,
+        isCompleted: stepIsCompleted,
+        actor: currentActor
+      })
+      
+      if (stepIsCompleted) {
+        completedSteps++
+      } else if (currentStep === 0) {
+        currentStep = index + 1
+      }
+    })
+    
+    // If all steps are completed, currentStep should be totalSteps + 1
+    if (completedSteps >= totalSteps) {
+      currentStep = totalSteps + 1
+    }
+    
+    const progress = totalSteps > 0 ? (completedSteps / totalSteps) * 100 : 0
+    
+    return {
+      currentStep: Math.min(currentStep, totalSteps + 1),
+      totalSteps,
+      progress: Math.min(progress, 100),
+      steps
+    }
+  }
+
   // Categorize requests by status (enhanced with workflow logic)
   const categorizeRequests = (requests) => {
     const pending = []
@@ -515,8 +592,7 @@ export default function Disbursements({ auth, financialRequests = [], categorize
                           ₱{request.items_total.toLocaleString()}
                   </TableCell>
                   <TableCell>
-                          <div className="space-y-2">
-                            <div>
+                            <div className="space-y-2">
                               {(() => {
                                 const workflowStatus = getWorkflowStatus(request)
                                 const statusDisplay = workflowStatus.progress === 100 ? 'approved' : 
@@ -524,58 +600,69 @@ export default function Disbursements({ auth, financialRequests = [], categorize
                                                    workflowStatus.isCostCenterApproved || workflowStatus.currentStep > 1 ? 'ongoing' : 'pending'
                                 
                                 return (
-                    <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                                      statusDisplay === 'approved' 
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
-                                          : statusDisplay === 'pending'
-                                          ? 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                                          : statusDisplay === 'cancelled'
-                                          ? 'bg-red-100 text-red-800 border border-red-200'
-                                          : 'bg-blue-100 text-blue-800 border border-blue-200'
-                    }`}>
-                      <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
-                                        statusDisplay === 'approved' ? 'bg-emerald-500' : 
-                                        statusDisplay === 'pending' ? 'bg-yellow-500' : 
-                                        statusDisplay === 'cancelled' ? 'bg-red-500' : 'bg-blue-500'
-                      }`}></div>
-                                    {statusDisplay.charAt(0).toUpperCase() + statusDisplay.slice(1)}
-                    </span>
+                      <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                                        statusDisplay === 'approved' 
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
+                                            : statusDisplay === 'pending'
+                                            ? 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                                            : statusDisplay === 'cancelled'
+                                            ? 'bg-red-100 text-red-800 border border-red-200'
+                                            : 'bg-blue-100 text-blue-800 border border-blue-200'
+                      }`}>
+                        <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
+                                          statusDisplay === 'approved' ? 'bg-emerald-500' : 
+                                          statusDisplay === 'pending' ? 'bg-yellow-500' : 
+                                          statusDisplay === 'cancelled' ? 'bg-red-500' : 'bg-blue-500'
+                        }`}></div>
+                                      {statusDisplay.charAt(0).toUpperCase() + statusDisplay.slice(1)}
+                      </span>
                                 )
                               })()}
+                              
                               {(() => {
-                                const workflowStatus = getWorkflowStatus(request)
-                                const currentApprover = workflowStatus.currentStep > workflowStatus.totalSteps ? 'Completed' :
-                                                      workflowStatus.currentStep === 1 ? 'Cost Center Head' :
-                                                      workflowStatus.currentStep === 2 ? 'Accounting Head' :
-                                                      workflowStatus.currentStep === 3 ? 'Controller' :
-                                                      workflowStatus.currentStep === 4 ? 'Cashier' :
-                                                      workflowStatus.currentStep === 5 ? 'Finance Director' :
-                                                      'Final Review'
+                                const gaugeData = getWorkflowGaugeData(request)
+                                if (gaugeData.totalSteps === 0) return null
                                 
                                 return (
-                                  <p className="text-xs text-slate-500 mt-1">
-                                    Current: {currentApprover}
-                                  </p>
+                                  <div className="space-y-1">
+                                    <div className="flex items-center justify-between text-xs">
+                                      <span className="text-slate-600">
+                                        {gaugeData.currentStep > gaugeData.totalSteps ? 'Completed' : 
+                                         gaugeData.currentStep === 0 ? 'Not Started' :
+                                         gaugeData.steps[gaugeData.currentStep - 1]?.name || 'Processing'}
+                                      </span>
+                                      <span className="text-slate-500">
+                                        {gaugeData.currentStep > gaugeData.totalSteps ? gaugeData.totalSteps : gaugeData.currentStep} of {gaugeData.totalSteps}
+                                      </span>
+                                    </div>
+                                    <div className="w-full bg-slate-200 rounded-full h-1.5">
+                                      <div 
+                                        className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                                        style={{ width: `${gaugeData.progress}%` }}
+                                      ></div>
+                                    </div>
+                                    
+                                    {/* Current Approver */}
+                                    {(() => {
+                                      const currentStep = gaugeData.currentStep
+                                      const currentStepData = gaugeData.steps[currentStep - 1]
+                                      
+                                      if (!currentStepData || currentStep > gaugeData.totalSteps) return null
+                                      
+                                      return (
+                                        <div className="text-xs text-slate-600 pt-1 border-t border-slate-200">
+                                          <span className="font-medium">Current: </span>
+                                          <span>{currentStepData.name}</span>
+                                          {currentStepData.actor && currentStepData.actor !== 'Unknown' && (
+                                            <span className="text-slate-500 ml-1">({currentStepData.actor})</span>
+                                          )}
+                                        </div>
+                                      )
+                                    })()}
+                                  </div>
                                 )
                               })()}
                             </div>
-                            {(() => {
-                              const workflowStatus = getWorkflowStatus(request)
-                              return (
-                                <>
-                                  <div className="w-full bg-slate-200 rounded-full h-2">
-                                    <div 
-                                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                                      style={{ width: `${workflowStatus.progress}%` }}
-                                    ></div>
-                      </div>
-                                  <p className="text-xs text-slate-500">
-                                    Step {workflowStatus.currentStep} of {workflowStatus.totalSteps} ({Math.round(workflowStatus.progress)}%)
-                                  </p>
-                                </>
-                              )
-                            })()}
-                    </div>
                   </TableCell>
                   <TableCell className={`text-sm transition-colors duration-200 ${
                     theme === 'dark' ? 'text-slate-300' : 'text-slate-600'

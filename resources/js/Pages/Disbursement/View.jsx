@@ -157,49 +157,73 @@ export default function DisbursementView({ auth, financialRequest, items = [], a
     )
   }
 
-  // Get workflow status
+  // Get workflow status (excluding requestor sequence = 1)
   const getWorkflowStatus = () => {
     if (!workflowData) return { currentStep: 1, totalSteps: 6, progress: 0, isCostCenterApproved: false }
     
     const { processStatus = {}, approverSteps = {}, totalSteps: templateTotalSteps = 0 } = workflowData
-    const totalSteps = templateTotalSteps > 0 ? templateTotalSteps : Object.keys(approverSteps).length
+    
+    // Calculate total steps excluding sequence 1 (requestor)
+    const allSequences = Object.keys(approverSteps).map(s => parseInt(s)).sort((a, b) => a - b)
+    const hasRequestorSequence = allSequences.includes(1)
+    const totalSteps = templateTotalSteps > 0 ? 
+      (hasRequestorSequence ? templateTotalSteps - 1 : templateTotalSteps) :
+      (hasRequestorSequence ? allSequences.length - 1 : allSequences.length)
+    
     let completedSteps = 0
     let currentStep = 1
     let isCostCenterApproved = false
     
-    // Check each step to see if it's completed
-    Object.entries(approverSteps).forEach(([sequence, actors]) => {
-      let stepHasApproval = false
-      let stepIsCompleted = false
-      
-      // Check if any actor in this step has approved
-      actors.forEach(actor => {
-        const statusKey = `${sequence}|${actor.actor_id}|${actor.action}`
-        const status = processStatus[statusKey]
-        const statusUpper = status?.toUpperCase() || ''
+    // Check each step to see if it's completed (excluding sequence 1)
+    Object.entries(approverSteps)
+      .filter(([sequence]) => sequence !== '1')
+      .forEach(([sequence, actors]) => {
+        let stepHasApproval = false
+        let stepIsCompleted = false
         
-        if (statusUpper === 'APPROVED' || statusUpper === 'DONE' || statusUpper === 'SUBMIT' || statusUpper === 'SUBMITTED') {
-          stepHasApproval = true
-          stepIsCompleted = true
+        // Check if any actor in this step has approved
+        actors.forEach(actor => {
+          const statusKey = `${sequence}|${actor.actor_id}|${actor.action}`
+          const status = processStatus[statusKey]
+          const statusUpper = status?.toUpperCase() || ''
           
-          // Check if this is cost center approval (typically step 1)
-          if (sequence === '1' && (actor.actor_id?.toLowerCase().includes('cost') || actor.action?.toLowerCase().includes('cost'))) {
-            isCostCenterApproved = true
+          if (statusUpper === 'APPROVED' || statusUpper === 'DONE' || statusUpper === 'SUBMIT' || statusUpper === 'SUBMITTED') {
+            stepHasApproval = true
+            stepIsCompleted = true
+          }
+        })
+        
+        // If this step has approval, mark it as completed and move to next step
+        if (stepIsCompleted) {
+          completedSteps++
+          currentStep = parseInt(sequence)
+        } else {
+          // If this step doesn't have approval yet, this is the current step
+          if (parseInt(sequence) <= currentStep) {
+            currentStep = parseInt(sequence)
           }
         }
       })
-      
-      // If this step has approval, mark it as completed and move to next step
-      if (stepIsCompleted) {
-        completedSteps++
-        currentStep = parseInt(sequence) + 1
-      } else {
-        // If this step doesn't have approval yet, this is the current step
-        if (parseInt(sequence) <= currentStep) {
-          currentStep = parseInt(sequence)
-        }
+    
+    // Check if cost center has approved (sequence 1)
+    Object.entries(approverSteps).forEach(([sequence, actors]) => {
+      if (sequence === '1') {
+        actors.forEach(actor => {
+          const statusKey = `${sequence}|${actor.actor_id}|${actor.action}`
+          const status = processStatus[statusKey]
+          const statusUpper = status?.toUpperCase() || ''
+          
+          if (statusUpper === 'APPROVED' || statusUpper === 'DONE' || statusUpper === 'SUBMIT' || statusUpper === 'SUBMITTED') {
+            isCostCenterApproved = true
+          }
+        })
       }
     })
+    
+    // Adjust currentStep for display (since we're excluding sequence 1)
+    if (currentStep > 1) {
+      currentStep = currentStep - 1
+    }
     
     // If all steps are completed, currentStep should be totalSteps + 1
     if (completedSteps >= totalSteps) {
@@ -1263,8 +1287,11 @@ export default function DisbursementView({ auth, financialRequest, items = [], a
                     </div>
                     
                     <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                      {Object.entries(workflowData.approverSteps).map(([sequence, actors], stepIndex) => {
-                        const stepNumber = parseInt(sequence)
+                      {Object.entries(workflowData.approverSteps)
+                        .filter(([sequence]) => sequence !== '1') // Exclude requestor sequence
+                        .map(([sequence, actors], stepIndex) => {
+                        const originalStepNumber = parseInt(sequence)
+                        const displayStepNumber = stepIndex + 1 // Re-index starting from 1
                         
                         // Check if this step has any approval
                         let stepHasApproval = false
@@ -1278,7 +1305,7 @@ export default function DisbursementView({ auth, financialRequest, items = [], a
                         })
                         
                         const isCompleted = stepHasApproval
-                        const isCurrent = stepNumber === workflowStatus.currentStep && !stepHasApproval
+                        const isCurrent = displayStepNumber === workflowStatus.currentStep && !stepHasApproval
                         
                         return (
                           <div 
@@ -1302,7 +1329,7 @@ export default function DisbursementView({ auth, financialRequest, items = [], a
                               </div>
                               <div>
                                 <h4 className="font-bold text-lg text-slate-800 dark:text-slate-200">
-                                  Step {sequence}
+                                  Step {displayStepNumber}
                                 </h4>
                                 <p className="text-sm text-slate-600 dark:text-slate-400">
                                   {isCompleted ? 'Completed' : isCurrent ? 'In Progress' : 'Pending'}
@@ -1391,7 +1418,7 @@ export default function DisbursementView({ auth, financialRequest, items = [], a
                             </div>
 
                             {/* Step Connector */}
-                            {stepIndex < Object.keys(workflowData.approverSteps).length - 1 && (
+                            {stepIndex < Object.keys(workflowData.approverSteps).filter(([seq]) => seq !== '1').length - 1 && (
                               <div className="absolute -right-3 top-1/2 transform -translate-y-1/2 z-10">
                                 <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
                                   isCompleted 
@@ -1450,7 +1477,7 @@ export default function DisbursementView({ auth, financialRequest, items = [], a
                     </div>
                     <div className="text-center">
                       <div className="text-2xl font-bold text-yellow-500">
-                        {workflowStatus.totalSteps - workflowStatus.currentStep + 1}
+                        {Math.max(0, workflowStatus.totalSteps - workflowStatus.currentStep)}
                       </div>
                       <div className="text-sm text-slate-600 dark:text-slate-400">
                         Remaining

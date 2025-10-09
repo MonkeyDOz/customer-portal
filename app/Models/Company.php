@@ -9,34 +9,39 @@ class Company extends Model
 {
     use HasFactory;
 
-    protected $table = 'company';
+    // Map to existing clients table
+    protected $table = 'sys_clienttb';
     protected $primaryKey = 'id';
-    public $timestamps = true;
+    public $timestamps = false;
 
     protected $fillable = [
-        'company_name',
-        'company_code',
-        'company_id',
-        'company_address',
-        'company_tin',
+        'clientname',
+        'clientaddressstreet',
+        'clientaddresscity',
+        'clientaddressstate',
+        'clientaddresscountry',
+        'clientemail',
+        'clientcontactnumber',
+        'clientcontactperson',
+        'clientcontactpersonposition',
+        'clientstatusid',
     ];
 
     protected $casts = [
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
+        'datetimecreated' => 'datetime',
+        'datetimeupdated' => 'datetime',
     ];
 
     // Get companies for dropdown
     public static function getForDropdown()
     {
-        return self::select('id', 'company_name', 'company_code')
-            ->orderBy('company_name')
+        return self::select('id', 'clientname')
+            ->orderBy('clientname')
             ->get()
             ->map(function ($company) {
                 return [
                     'id' => $company->id,
-                    'name' => $company->company_name,
-                    'code' => $company->company_code,
+                    'name' => $company->clientname,
                 ];
             });
     }
@@ -44,7 +49,7 @@ class Company extends Model
     // Get company code by company name
     public static function getCompanyCodeByName($companyName)
     {
-        $company = self::where('company_name', $companyName)->first();
-        return $company ? $company->company_code : null;
+        $company = self::where('clientname', $companyName)->first();
+        return $company ? $company->id : null;
     }
 }

@@ -43,17 +43,27 @@ class NewPasswordController extends Controller
         // Here we will attempt to reset the user's password. If it is successful we
         // will update the password on an actual user model and persist it to the
         // database. Otherwise we will parse the error and return the response.
-        $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
-            function ($user) use ($request) {
-                $user->forceFill([
-                    'password' => Hash::make($request->password),
-                    'remember_token' => Str::random(60),
-                ])->save();
-
-                event(new PasswordReset($user));
-            }
-        );
+        
+        // Find user by email and validate token
+        $user = \App\Models\SysUser::where('emailadd', $request->email)
+            ->where('reset_token', $request->token)
+            ->where('reset_token_expiry', '>', now())
+            ->first();
+            
+        if (!$user) {
+            throw ValidationException::withMessages([
+                'email' => ['This password reset token is invalid or has expired.'],
+            ]);
+        }
+        
+        // Update password and clear reset token
+        $user->update([
+            'password' => Hash::make($request->password),
+            'reset_token' => null,
+            'reset_token_expiry' => null,
+        ]);
+        
+        $status = Password::PASSWORD_RESET;
 
         // If the password was successfully reset, we will redirect the user back to
         // the application's home authenticated view. If there is an error we can

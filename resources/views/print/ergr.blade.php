@@ -244,32 +244,157 @@
         <!-- First row: Prepared by and first 2 approvers -->
         <div class="signature-row">
             <div class="signature-box">
+                @if($financialRequest->createdBy)
+                    <div style="font-size: 8px; color: #0066cc; margin-bottom: 2px;">
+                        ✓ Digitally Submitted via DMS
+                    </div>
+                @endif
                 <div class="signature-line"></div>
                 <div class="signature-name">{{ $financialRequest->createdBy->display_name ?? $financialRequest->payee ?? '' }}<br>Prepared by:</div>
             </div>
             <div class="signature-box">
+                @if(isset($workflowData) && isset($workflowData['processStatus']))
+                    @php
+                        $costCenterApproved = false;
+                        $costCenterApprover = '';
+                        foreach($workflowData['approverSteps'] ?? [] as $sequence => $actors) {
+                            if($sequence == '2') { // Cost Center Head is sequence 2
+                                foreach($actors as $actor) {
+                                    $statusKey = "{$sequence}|{$actor['actor_id']}|{$actor['action']}";
+                                    $status = $workflowData['processStatus'][$statusKey] ?? '';
+                                    if(strtoupper($status) == 'APPROVED' || strtoupper($status) == 'DONE' || strtoupper($status) == 'SUBMIT' || strtoupper($status) == 'SUBMITTED') {
+                                        $costCenterApproved = true;
+                                        $costCenterApprover = $actor['actor_id'];
+                                        break 2;
+                                    }
+                                }
+                            }
+                        }
+                    @endphp
+                    @if($costCenterApproved)
+                        <div style="font-size: 8px; color: #0066cc; margin-bottom: 2px;">
+                            ✓ Digitally Approved via DMS
+                        </div>
+                    @endif
+                @endif
                 <div class="signature-line"></div>
-                <div class="signature-name">NAME WITH SIGNATURE<br>Cost Center Head</div>
+                <div class="signature-name">Cost Center Head{{ $costCenterApprover ? ': ' . $costCenterApprover : '' }}<br>NAME WITH SIGNATURE</div>
             </div>
             <div class="signature-box">
+                @if(isset($workflowData) && isset($workflowData['processStatus']))
+                    @php
+                        $accountingApproved = false;
+                        $accountingApprover = '';
+                        foreach($workflowData['approverSteps'] ?? [] as $sequence => $actors) {
+                            if($sequence == '3') { // Accounting is sequence 3
+                                foreach($actors as $actor) {
+                                    $statusKey = "{$sequence}|{$actor['actor_id']}|{$actor['action']}";
+                                    $status = $workflowData['processStatus'][$statusKey] ?? '';
+                                    if(strtoupper($status) == 'APPROVED' || strtoupper($status) == 'DONE' || strtoupper($status) == 'SUBMIT' || strtoupper($status) == 'SUBMITTED') {
+                                        $accountingApproved = true;
+                                        $accountingApprover = $actor['actor_id'];
+                                        break 2;
+                                    }
+                                }
+                            }
+                        }
+                    @endphp
+                    @if($accountingApproved)
+                        <div style="font-size: 8px; color: #0066cc; margin-bottom: 2px;">
+                            ✓ Digitally Approved via DMS
+                        </div>
+                    @endif
+                @endif
                 <div class="signature-line"></div>
-                <div class="signature-name">NAME WITH SIGNATURE<br>Accounting</div>
+                <div class="signature-name">Accounting{{ $accountingApprover ? ': ' . $accountingApprover : '' }}<br>NAME WITH SIGNATURE</div>
             </div>
         </div>
         
         <!-- Second row: Remaining approvers -->
         <div class="signature-row">
             <div class="signature-box">
+                @if(isset($workflowData) && isset($workflowData['processStatus']))
+                    @php
+                        $accounting2Approved = false;
+                        $accounting2Approver = '';
+                        foreach($workflowData['approverSteps'] ?? [] as $sequence => $actors) {
+                            if($sequence == '4') { // Accounting 2 is sequence 4
+                                foreach($actors as $actor) {
+                                    $statusKey = "{$sequence}|{$actor['actor_id']}|{$actor['action']}";
+                                    $status = $workflowData['processStatus'][$statusKey] ?? '';
+                                    if(strtoupper($status) == 'APPROVED' || strtoupper($status) == 'DONE' || strtoupper($status) == 'SUBMIT' || strtoupper($status) == 'SUBMITTED') {
+                                        $accounting2Approved = true;
+                                        $accounting2Approver = $actor['actor_id'];
+                                        break 2;
+                                    }
+                                }
+                            }
+                        }
+                    @endphp
+                    @if($accounting2Approved)
+                        <div style="font-size: 8px; color: #0066cc; margin-bottom: 2px;">
+                            ✓ Digitally Approved via DMS
+                        </div>
+                    @endif
+                @endif
                 <div class="signature-line"></div>
-                <div class="signature-name">NAME WITH SIGNATURE<br>Accounting</div>
+                <div class="signature-name">Accounting 2{{ $accounting2Approver ? ': ' . $accounting2Approver : '' }}<br>NAME WITH SIGNATURE</div>
             </div>
             <div class="signature-box">
+                @if(isset($workflowData) && isset($workflowData['processStatus']))
+                    @php
+                        $controllerApproved = false;
+                        $controllerApprover = '';
+                        foreach($workflowData['approverSteps'] ?? [] as $sequence => $actors) {
+                            if($sequence == '5') { // Controller is sequence 5
+                                foreach($actors as $actor) {
+                                    $statusKey = "{$sequence}|{$actor['actor_id']}|{$actor['action']}";
+                                    $status = $workflowData['processStatus'][$statusKey] ?? '';
+                                    if(strtoupper($status) == 'APPROVED' || strtoupper($status) == 'DONE' || strtoupper($status) == 'SUBMIT' || strtoupper($status) == 'SUBMITTED') {
+                                        $controllerApproved = true;
+                                        $controllerApprover = $actor['actor_id'];
+                                        break 2;
+                                    }
+                                }
+                            }
+                        }
+                    @endphp
+                    @if($controllerApproved)
+                        <div style="font-size: 8px; color: #0066cc; margin-bottom: 2px;">
+                            ✓ Digitally Approved via DMS
+                        </div>
+                    @endif
+                @endif
                 <div class="signature-line"></div>
-                <div class="signature-name">NAME WITH SIGNATURE<br>Controller</div>
+                <div class="signature-name">Controller{{ $controllerApprover ? ': ' . $controllerApprover : '' }}<br>NAME WITH SIGNATURE</div>
             </div>
             <div class="signature-box">
+                @if(isset($workflowData) && isset($workflowData['processStatus']))
+                    @php
+                        $cashierApproved = false;
+                        $cashierApprover = '';
+                        foreach($workflowData['approverSteps'] ?? [] as $sequence => $actors) {
+                            if($sequence == '6') { // Cashier is sequence 6
+                                foreach($actors as $actor) {
+                                    $statusKey = "{$sequence}|{$actor['actor_id']}|{$actor['action']}";
+                                    $status = $workflowData['processStatus'][$statusKey] ?? '';
+                                    if(strtoupper($status) == 'APPROVED' || strtoupper($status) == 'DONE' || strtoupper($status) == 'SUBMIT' || strtoupper($status) == 'SUBMITTED') {
+                                        $cashierApproved = true;
+                                        $cashierApprover = $actor['actor_id'];
+                                        break 2;
+                                    }
+                                }
+                            }
+                        }
+                    @endphp
+                    @if($cashierApproved)
+                        <div style="font-size: 8px; color: #0066cc; margin-bottom: 2px;">
+                            ✓ Digitally Approved via DMS
+                        </div>
+                    @endif
+                @endif
                 <div class="signature-line"></div>
-                <div class="signature-name">NAME WITH SIGNATURE<br>Cashier</div>
+                <div class="signature-name">Cashier{{ $cashierApprover ? ': ' . $cashierApprover : '' }}<br>NAME WITH SIGNATURE</div>
             </div>
         </div>
     </div>

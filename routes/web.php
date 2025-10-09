@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SysUserController;
+use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\DropdownController;
 use App\Http\Controllers\FinancialRequestController;
+use App\Http\Controllers\MenuController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -24,100 +26,54 @@ Route::get('/api/departments/by-company', [DropdownController::class, 'departmen
 Route::get('/api/categories', [DropdownController::class, 'categories']);
 Route::get('/api/dropdowns', [DropdownController::class, 'all']);
 
+// API routes for menu data
+Route::middleware(['auth'])->group(function () {
+    Route::get('/api/user-menu', [MenuController::class, 'getUserMenu']);
+});
+
 // Temporary route for testing - remove auth requirement
 Route::post('/disbursements/comprehensive', [FinancialRequestController::class, 'storeComprehensive'])->name('disbursements.store.comprehensive');
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', function () {
-        return Inertia::render('Dashboard', [
-            'auth' => [
-                'user' => [
-                    'id' => auth()->user()->id,
-                    'name' => auth()->user()->display_name,
-                    'email' => auth()->user()->email,
-                    'username' => auth()->user()->username,
-                    'photo' => auth()->user()->photo,
-                    'status' => auth()->user()->status,
-                    'companyid' => auth()->user()->companyid,
-                ]
-            ]
-        ]);
+        return Inertia::render('Dashboard');
     })->name('dashboard');
     
     Route::get('/customers', function () {
-        return Inertia::render('Customers', [
-            'auth' => [
-                'user' => [
-                    'id' => auth()->user()->id,
-                    'name' => auth()->user()->display_name,
-                    'email' => auth()->user()->email,
-                    'username' => auth()->user()->username,
-                    'photo' => auth()->user()->photo,
-                    'status' => auth()->user()->status,
-                    'companyid' => auth()->user()->companyid,
-                ]
-            ]
-        ]);
-    })->name('customers');
+        return Inertia::render('Customers');
+    })->middleware('permission:customers.view')->name('customers');
     
     Route::get('/customers/new', function () {
-        return Inertia::render('Customers/New', [
-            'auth' => [
-                'user' => [
-                    'id' => auth()->user()->id,
-                    'name' => auth()->user()->display_name,
-                    'email' => auth()->user()->email,
-                    'username' => auth()->user()->username,
-                    'photo' => auth()->user()->photo,
-                    'status' => auth()->user()->status,
-                    'companyid' => auth()->user()->companyid,
-                ]
-            ]
-        ]);
-    })->name('customers.new');
+        return Inertia::render('Customers/New');
+    })->middleware('permission:customers.create')->name('customers.new');
 
-        Route::get('/disbursements', [FinancialRequestController::class, 'index'])->name('disbursements');
+        Route::get('/disbursements', [FinancialRequestController::class, 'index'])->middleware('permission:disbursement.view')->name('disbursements');
         Route::get('/disbursements/new', function () {
-            return Inertia::render('Disbursement/New', [
-                'auth' => [
-                    'user' => [
-                        'id' => auth()->user()->id,
-                        'name' => auth()->user()->display_name,
-                        'email' => auth()->user()->email,
-                        'username' => auth()->user()->username,
-                        'photo' => auth()->user()->photo,
-                        'status' => auth()->user()->status,
-                        'companyid' => auth()->user()->companyid,
-                    ]
-                ]
-            ]);
-        })->name('disbursements.new');
-        Route::post('/disbursements', [FinancialRequestController::class, 'store'])->name('disbursements.store');
-        Route::get('/disbursements/view/{token}', [FinancialRequestController::class, 'showByToken'])->name('disbursements.show.token');
-        Route::get('/disbursements/edit/{token}', [FinancialRequestController::class, 'editByToken'])->name('disbursements.edit.token');
-        Route::put('/disbursements/update/{token}', [FinancialRequestController::class, 'updateByToken'])->name('disbursements.update.token');
+            return Inertia::render('Disbursement/New');
+        })->middleware('permission:disbursement.create')->name('disbursements.new');
+        Route::post('/disbursements', [FinancialRequestController::class, 'store'])->middleware('permission:disbursement.create')->name('disbursements.store');
+        Route::get('/disbursements/view/{token}', [FinancialRequestController::class, 'showByToken'])->middleware('permission:disbursement.view')->name('disbursements.show.token');
+        Route::get('/disbursements/edit/{token}', [FinancialRequestController::class, 'editByToken'])->middleware('permission:disbursement.edit')->name('disbursements.edit.token');
+        Route::put('/disbursements/update/{token}', [FinancialRequestController::class, 'updateByToken'])->middleware('permission:disbursement.edit')->name('disbursements.update.token');
     
         // Financial Request Print/Download API routes
-        Route::get('/api/financial-requests/print', [FinancialRequestController::class, 'print'])->name('financial-requests.print');
-        Route::get('/api/financial-requests/download', [FinancialRequestController::class, 'download'])->name('financial-requests.download');
+        Route::get('/api/financial-requests/print', [FinancialRequestController::class, 'print'])->middleware('permission:disbursement.view')->name('financial-requests.print');
+        Route::get('/api/financial-requests/download', [FinancialRequestController::class, 'download'])->middleware('permission:disbursement.view')->name('financial-requests.download');
     });
     
     
     Route::get('/settings', function () {
-        return Inertia::render('Settings', [
-            'auth' => [
-                'user' => [
-                    'id' => auth()->user()->id,
-                    'name' => auth()->user()->display_name,
-                    'email' => auth()->user()->email,
-                    'username' => auth()->user()->username,
-                    'photo' => auth()->user()->photo,
-                    'status' => auth()->user()->status,
-                    'companyid' => auth()->user()->companyid,
-                ]
-            ]
-        ]);
+        return Inertia::render('Settings');
     })->name('settings');
+
+    // User Management routes
+    // User Management accepts multiple permission name variants
+    Route::get('/user-management', [UserManagementController::class, 'index'])->middleware('permission:user-management-view,user.management.view,user_management.view,User Management - View')->name('user-management.index');
+    Route::post('/users', [UserManagementController::class, 'store'])->middleware('permission:user-management-create,user.management.create,user_management.create,User Management - Create')->name('users.store');
+    Route::put('/users/{user}', [UserManagementController::class, 'update'])->middleware('permission:user-management-edit,user.management.edit,user_management.edit,User Management - Edit')->name('users.update');
+    Route::put('/users/{user}/activate', [UserManagementController::class, 'activate'])->middleware('permission:user-management-edit,user.management.edit,user_management.edit,User Management - Edit')->name('users.activate');
+    Route::put('/users/{user}/deactivate', [UserManagementController::class, 'deactivate'])->middleware('permission:user-management-edit,user.management.edit,user_management.edit,User Management - Edit')->name('users.deactivate');
+    Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->middleware('permission:user-management-delete,user.management.delete,user_management.delete,User Management - Delete')->name('users.destroy');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -135,6 +91,44 @@ Route::prefix('api/sys-users')->group(function () {
     Route::get('/{sysUser}', [SysUserController::class, 'show'])->name('sys-users.show');
     Route::put('/{sysUser}', [SysUserController::class, 'update'])->name('sys-users.update');
     Route::delete('/{sysUser}', [SysUserController::class, 'destroy'])->name('sys-users.destroy');
+});
+
+// Role Management routes
+Route::middleware(['auth', 'web', 'permission:role-management-view'])->prefix('role-management')->name('role-management.')->group(function () {
+    Route::get('/', [App\Http\Controllers\RoleManagementController::class, 'index'])->name('index');
+    Route::get('/create', [App\Http\Controllers\RoleManagementController::class, 'create'])->middleware('permission:role-management-create')->name('create');
+    Route::post('/', [App\Http\Controllers\RoleManagementController::class, 'store'])->middleware('permission:role-management-create')->name('store');
+    Route::get('/{role}', [App\Http\Controllers\RoleManagementController::class, 'show'])->name('show');
+    Route::get('/{role}/edit', [App\Http\Controllers\RoleManagementController::class, 'edit'])->middleware('permission:role-management-edit')->name('edit');
+    Route::put('/{role}', [App\Http\Controllers\RoleManagementController::class, 'update'])->middleware('permission:role-management-edit')->name('update');
+    Route::delete('/{role}', [App\Http\Controllers\RoleManagementController::class, 'destroy'])->middleware('permission:role-management-delete')->name('destroy');
+    Route::post('/{role}/activate', [App\Http\Controllers\RoleManagementController::class, 'activate'])->middleware('permission:role-management-edit')->name('activate');
+    Route::post('/{role}/deactivate', [App\Http\Controllers\RoleManagementController::class, 'deactivate'])->middleware('permission:role-management-edit')->name('deactivate');
+});
+
+// Permission Management routes
+Route::middleware(['auth', 'web', 'permission:permission-management-view'])->prefix('permission-management')->name('permission-management.')->group(function () {
+    Route::get('/', [App\Http\Controllers\PermissionManagementController::class, 'index'])->name('index');
+    Route::get('/create', [App\Http\Controllers\PermissionManagementController::class, 'create'])->middleware('permission:permission-management-create')->name('create');
+    Route::post('/', [App\Http\Controllers\PermissionManagementController::class, 'store'])->middleware('permission:permission-management-create')->name('store');
+    Route::get('/{permission}/edit', [App\Http\Controllers\PermissionManagementController::class, 'edit'])->middleware('permission:permission-management-edit')->name('edit');
+    Route::put('/{permission}', [App\Http\Controllers\PermissionManagementController::class, 'update'])->middleware('permission:permission-management-edit')->name('update');
+    Route::delete('/{permission}', [App\Http\Controllers\PermissionManagementController::class, 'destroy'])->middleware('permission:permission-management-delete')->name('destroy');
+    Route::post('/{permission}/activate', [App\Http\Controllers\PermissionManagementController::class, 'activate'])->middleware('permission:permission-management-edit')->name('activate');
+    Route::post('/{permission}/deactivate', [App\Http\Controllers\PermissionManagementController::class, 'deactivate'])->middleware('permission:permission-management-edit')->name('deactivate');
+});
+
+// User Role Management routes
+// Accept multiple variants of permission names (slug/dot/dash/CRUD)
+Route::middleware(['auth', 'web', 'permission:user-role-view,user-roles-view,user_roles.view,User Roles - View'])->prefix('user-role')->name('user-role.')->group(function () {
+    Route::get('/', [App\Http\Controllers\UserRoleController::class, 'index'])->name('index');
+    Route::get('/create', [App\Http\Controllers\UserRoleController::class, 'create'])->middleware('permission:user-role-create,user-roles-create,user_roles.create,User Roles - Create')->name('create');
+    Route::post('/', [App\Http\Controllers\UserRoleController::class, 'store'])->middleware('permission:user-role-create,user-roles-create,user_roles.create,User Roles - Create')->name('store');
+    Route::get('/{user}/edit', [App\Http\Controllers\UserRoleController::class, 'edit'])->middleware('permission:user-role-edit,user-roles-edit,user_roles.edit,User Roles - Edit')->name('edit');
+    Route::put('/{user}', [App\Http\Controllers\UserRoleController::class, 'update'])->middleware('permission:user-role-edit,user-roles-edit,user_roles.edit,User Roles - Edit')->name('update');
+    Route::delete('/{user}', [App\Http\Controllers\UserRoleController::class, 'destroy'])->middleware('permission:user-role-delete,user-roles-delete,user_roles.delete,User Roles - Delete')->name('destroy');
+    Route::get('/users/by-company/{companyId}', [App\Http\Controllers\UserRoleController::class, 'getUsersByCompany'])->name('users.by-company');
+    Route::get('/users/{user}/roles', [App\Http\Controllers\UserRoleController::class, 'getUserRoles'])->name('users.roles');
 });
 
 require __DIR__.'/auth.php';

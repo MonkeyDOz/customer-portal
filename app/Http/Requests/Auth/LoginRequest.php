@@ -27,7 +27,7 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email'],
+            'email' => ['required', 'string'],
             'password' => ['required', 'string'],
         ];
     }
@@ -41,13 +41,34 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        // Map email to emailadd for SysUser authentication
-        $credentials = [
-            'emailadd' => $this->input('email'),
-            'password' => $this->input('password'),
-        ];
+        $loginField = $this->input('email');
+        $password = $this->input('password');
 
-        if (! Auth::attempt($credentials, $this->boolean('remember'))) {
+        // Determine if the input is an email or username
+        $isEmail = filter_var($loginField, FILTER_VALIDATE_EMAIL);
+        
+        // Try authentication with email first, then username
+        $authenticated = false;
+        
+        if ($isEmail) {
+            // Try with email
+            $credentials = [
+                'emailadd' => $loginField,
+                'password' => $password,
+            ];
+            $authenticated = Auth::attempt($credentials, $this->boolean('remember'));
+        }
+        
+        if (!$authenticated) {
+            // Try with username
+            $credentials = [
+                'username' => $loginField,
+                'password' => $password,
+            ];
+            $authenticated = Auth::attempt($credentials, $this->boolean('remember'));
+        }
+
+        if (!$authenticated) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

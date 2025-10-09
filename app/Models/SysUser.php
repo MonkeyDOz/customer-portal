@@ -194,4 +194,105 @@ class SysUser extends Authenticatable
     {
         return 'sessiontokencode';
     }
+
+    /**
+     * Get the user level that owns the user.
+     */
+    public function userLevel()
+    {
+        return $this->belongsTo(UserLevel::class, 'user_levelid');
+    }
+
+    /**
+     * Get the user group that owns the user.
+     */
+    public function userGroup()
+    {
+        return $this->belongsTo(UserGroup::class, 'user_groupid');
+    }
+
+    /**
+     * Get the company that owns the user.
+     */
+    public function company()
+    {
+        return $this->belongsTo(Company::class, 'companyid');
+    }
+
+    /**
+     * Get the roles assigned to the user.
+     */
+    public function roles()
+    {
+        return $this->belongsToMany(Role::class, 'sys_userroletb', 'userid', 'roleid');
+    }
+
+    /**
+     * Check if user has a specific role.
+     */
+    public function hasRole($role)
+    {
+        if (is_string($role)) {
+            return $this->roles()->where('rolename', $role)->exists();
+        }
+        
+        return $this->roles()->where('id', $role->id)->exists();
+    }
+
+    /**
+     * Check if user has any of the given roles.
+     */
+    public function hasAnyRole($roles)
+    {
+        if (is_string($roles)) {
+            $roles = [$roles];
+        }
+        
+        return $this->roles()->whereIn('rolename', $roles)->exists();
+    }
+
+    /**
+     * Check if user has a specific permission through roles.
+     */
+    public function hasPermission($permission)
+    {
+        if (!is_string($permission)) {
+            return $this->roles()->whereHas('permissions', function($query) use ($permission) {
+                $query->where('id', $permission->id);
+            })->exists();
+        }
+
+        // Allow matching by exact DB name or slugged variants like "customers.view" / "customers-view"
+        $target = strtolower($permission);
+
+        $userPermissions = $this->roles()->with('permissions')->get()
+            ->pluck('permissions')
+            ->flatten()
+            ->pluck('permissionname')
+            ->map(function ($name) {
+                $n = strtolower($name);
+                $dot = preg_replace('/[^a-z0-9]+/i', '.', $n);
+                $dash = preg_replace('/[^a-z0-9]+/i', '-', $n);
+                // collapse repeated separators
+                $dot = trim(preg_replace('/\.+/', '.', $dot), '.');
+                $dash = trim(preg_replace('/-+/', '-', $dash), '-');
+                return [$n, $dot, $dash];
+            })
+            ->flatten()
+            ->unique()
+            ->toArray();
+
+        return in_array($target, $userPermissions, true);
+    }
+
+    /**
+     * Get all permissions for the user through roles.
+     */
+    public function getPermissions()
+    {
+        return $this->roles()->with('permissions')->get()
+            ->pluck('permissions')
+            ->flatten()
+            ->unique('id');
+    }
 }
