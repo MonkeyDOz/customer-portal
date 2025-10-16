@@ -6,26 +6,36 @@ use App\Models\SysUser;
 use App\Models\Company;
 use App\Models\UserLevel;
 use App\Models\UserGroup;
+use App\Models\Role;
+use App\Services\RolePermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class UserManagementController extends Controller
 {
+    protected $rolePermissionService;
+
+    public function __construct(RolePermissionService $rolePermissionService)
+    {
+        $this->rolePermissionService = $rolePermissionService;
+    }
     /**
      * Display the user management page.
      */
     public function index()
     {
-        $users = SysUser::with(['company', 'userLevel', 'userGroup'])->get();
+        $users = SysUser::with(['company', 'userLevel', 'userGroup', 'roles'])->get();
         $companies = Company::select('id', 'clientname')->orderBy('clientname')->get();
         $userLevels = UserLevel::all();
         $userGroups = UserGroup::all();
+        $roles = $this->rolePermissionService->getAllRoles();
 
         // Debug: Log the data being sent
         \Log::info('Companies data:', $companies->toArray());
         \Log::info('User levels data:', $userLevels->toArray());
         \Log::info('User groups data:', $userGroups->toArray());
+        \Log::info('Roles data:', $roles->toArray());
         \Log::info('Users with company data:', $users->map(function($user) {
             return [
                 'id' => $user->id,
@@ -34,7 +44,8 @@ class UserManagementController extends Controller
                 'user_levelid' => $user->user_levelid,
                 'user_level' => $user->userLevel,
                 'user_groupid' => $user->user_groupid,
-                'user_group' => $user->userGroup
+                'user_group' => $user->userGroup,
+                'roles' => $user->roles
             ];
         })->toArray());
 
@@ -43,6 +54,53 @@ class UserManagementController extends Controller
             'companies' => $companies,
             'userLevels' => $userLevels,
             'userGroups' => $userGroups,
+            'roles' => $roles,
+        ]);
+    }
+
+    /**
+     * Show the form for creating a new user as a page.
+     */
+    public function create()
+    {
+        $companies = Company::select('id', 'clientname')->orderBy('clientname')->get();
+        $userLevels = UserLevel::all();
+        $userGroups = UserGroup::all();
+
+        return inertia('UserManagement/Create', [
+            'companies' => $companies,
+            'userLevels' => $userLevels,
+            'userGroups' => $userGroups,
+        ]);
+    }
+
+    /**
+     * Show the form for editing the specified user as a page.
+     */
+    public function edit(SysUser $user)
+    {
+        $user->load(['company', 'userLevel', 'userGroup', 'roles']);
+        $companies = Company::select('id', 'clientname')->orderBy('clientname')->get();
+        $userLevels = UserLevel::all();
+        $userGroups = UserGroup::all();
+
+        return inertia('UserManagement/Edit', [
+            'user' => $user,
+            'companies' => $companies,
+            'userLevels' => $userLevels,
+            'userGroups' => $userGroups,
+        ]);
+    }
+
+    /**
+     * Display the specified user in a read-only view.
+     */
+    public function show(SysUser $user)
+    {
+        $user->load(['company', 'userLevel', 'userGroup', 'roles']);
+
+        return inertia('UserManagement/Show', [
+            'user' => $user,
         ]);
     }
 

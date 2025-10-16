@@ -253,6 +253,7 @@ class SysUser extends Authenticatable
 
     /**
      * Check if user has a specific permission through roles.
+     * Optimized version with caching and efficient queries.
      */
     public function hasPermission($permission)
     {
@@ -262,37 +263,53 @@ class SysUser extends Authenticatable
             })->exists();
         }
 
-        // Allow matching by exact DB name or slugged variants like "customers.view" / "customers-view"
+        // Cache user permissions for this request
+        $cacheKey = "user_permissions_{$this->id}";
+        $userPermissions = \Cache::remember($cacheKey, 300, function() {
+            return $this->roles()->with('permissions')->get()
+                ->pluck('permissions')
+                ->flatten()
+                ->pluck('permissionname')
+                ->map(function ($name) {
+                    $n = strtolower($name);
+                    $dot = preg_replace('/[^a-z0-9]+/i', '.', $n);
+                    $dash = preg_replace('/[^a-z0-9]+/i', '-', $n);
+                    // collapse repeated separators
+                    $dot = trim(preg_replace('/\.+/', '.', $dot), '.');
+                    $dash = trim(preg_replace('/-+/', '-', $dash), '-');
+                    return [$n, $dot, $dash];
+                })
+                ->flatten()
+                ->unique()
+                ->toArray();
+        });
+
         $target = strtolower($permission);
-
-        $userPermissions = $this->roles()->with('permissions')->get()
-            ->pluck('permissions')
-            ->flatten()
-            ->pluck('permissionname')
-            ->map(function ($name) {
-                $n = strtolower($name);
-                $dot = preg_replace('/[^a-z0-9]+/i', '.', $n);
-                $dash = preg_replace('/[^a-z0-9]+/i', '-', $n);
-                // collapse repeated separators
-                $dot = trim(preg_replace('/\.+/', '.', $dot), '.');
-                $dash = trim(preg_replace('/-+/', '-', $dash), '-');
-                return [$n, $dot, $dash];
-            })
-            ->flatten()
-            ->unique()
-            ->toArray();
-
         return in_array($target, $userPermissions, true);
     }
 
     /**
      * Get all permissions for the user through roles.
+     * Optimized version with caching.
      */
     public function getPermissions()
     {
-        return $this->roles()->with('permissions')->get()
-            ->pluck('permissions')
-            ->flatten()
-            ->unique('id');
+        $cacheKey = "user_permissions_objects_{$this->id}";
+        
+        return \Cache::remember($cacheKey, 300, function() {
+            return $this->roles()->with('permissions')->get()
+                ->pluck('permissions')
+                ->flatten()
+                ->unique('id');
+        });
+    }
+
+    /**
+     * Clear user permission cache when roles change
+     */
+    public function clearPermissionCache()
+    {
+        \Cache::forget("user_permissions_{$this->id}");
+        \Cache::forget("user_permissions_objects_{$this->id}");
     }
 }

@@ -10,10 +10,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Plus, MoreHorizontal, Building, Users, UserCheck, Mail, Phone, MapPin, Calendar, UserPlus, Edit, UserX, Eye, Download, Printer, Filter, RotateCcw, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, X, RefreshCw } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Plus, MoreHorizontal, Building, Users, UserCheck, Mail, Phone, MapPin, Calendar, UserPlus, Edit, UserX, Eye, Download, Printer, Filter, RotateCcw, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, X, RefreshCw, Shield, UserCog, ChevronDown, Check } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 
-export default function UserManagement({ auth, users = [], companies = [], userLevels = [], userGroups = [] }) {
+export default function UserManagement({ auth, users = [], companies = [], userLevels = [], userGroups = [], roles = [] }) {
     const { theme } = useTheme();
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -28,6 +29,11 @@ export default function UserManagement({ auth, users = [], companies = [], userL
     const [emailError, setEmailError] = useState('');
     const [isDeactivateAlertOpen, setIsDeactivateAlertOpen] = useState(false);
     const [userToDeactivate, setUserToDeactivate] = useState(null);
+    const [isRoleAssignmentModalOpen, setIsRoleAssignmentModalOpen] = useState(false);
+    const [selectedUsersForRoles, setSelectedUsersForRoles] = useState([]);
+    const [bulkRoleAssignment, setBulkRoleAssignment] = useState(false);
+    const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
+    const [userSearchTerm, setUserSearchTerm] = useState('');
 
     const { data, setData, post, put, delete: destroy, processing, errors, reset } = useForm({
         user_firstname: '',
@@ -39,6 +45,12 @@ export default function UserManagement({ auth, users = [], companies = [], userL
         user_groupid: '',
         companyid: '',
         status: 'available',
+    });
+
+    const { data: roleData, setData: setRoleData, post: postRole, processing: roleProcessing, errors: roleErrors, reset: resetRole } = useForm({
+        userids: [],
+        roles: [],
+        redirect_to: 'user-management.index',
     });
 
     const handleAddUser = (e) => {
@@ -156,13 +168,123 @@ export default function UserManagement({ auth, users = [], companies = [], userL
         });
     };
 
+    const handleAssignRoles = (user = null) => {
+        if (user) {
+            // Single user role assignment
+            setSelectedUsersForRoles([user]);
+            setBulkRoleAssignment(false);
+            setRoleData('userids', [user.id]);
+        } else {
+            // Bulk role assignment - start with empty selection
+            setSelectedUsersForRoles([]);
+            setBulkRoleAssignment(true);
+            setRoleData('userids', []);
+        }
+        
+        setRoleData('roles', []);
+        setIsRoleAssignmentModalOpen(true);
+    };
+
+    const handleRoleAssignment = (e) => {
+        e.preventDefault();
+        
+        // Add redirect parameter to stay on current page
+        setRoleData('redirect_to', 'user-management.index');
+        
+        postRole(route('user-role.store'), {
+            onSuccess: () => {
+                setIsRoleAssignmentModalOpen(false);
+                setSelectedUsersForRoles([]);
+                resetRole();
+                refreshData();
+            },
+            onError: (errors) => {
+                console.error('Role assignment failed:', errors);
+            }
+        });
+    };
+
+    const handleRoleChange = (roleId, checked) => {
+        if (checked) {
+            setRoleData('roles', [...roleData.roles, roleId]);
+        } else {
+            setRoleData('roles', roleData.roles.filter(id => id !== roleId));
+        }
+    };
+
+    const handleUserSelectionForRoles = (userId, checked) => {
+        if (checked) {
+            setSelectedUsersForRoles([...selectedUsersForRoles, userId]);
+        } else {
+            setSelectedUsersForRoles(selectedUsersForRoles.filter(id => id !== userId));
+        }
+    };
+
+    // Filter users based on search term
+    const filteredUsersForSelection = users.filter(user => {
+        const searchLower = userSearchTerm.toLowerCase();
+        return (
+            user.user_firstname?.toLowerCase().includes(searchLower) ||
+            user.user_lastname?.toLowerCase().includes(searchLower) ||
+            user.username?.toLowerCase().includes(searchLower) ||
+            user.emailadd?.toLowerCase().includes(searchLower) ||
+            user.company?.clientname?.toLowerCase().includes(searchLower)
+        );
+    });
+
+    // Get selected user objects
+    const selectedUserObjects = users.filter(user => roleData.userids.includes(user.id));
+
+    // Handle user selection in multiselect
+    const handleUserToggle = (userId) => {
+        if (roleData.userids.includes(userId)) {
+            setRoleData('userids', roleData.userids.filter(id => id !== userId));
+        } else {
+            setRoleData('userids', [...roleData.userids, userId]);
+        }
+    };
+
+    // Handle select all users
+    const handleSelectAllUsers = () => {
+        if (roleData.userids.length === filteredUsersForSelection.length) {
+            // Deselect all filtered users
+            const filteredUserIds = filteredUsersForSelection.map(user => user.id);
+            setRoleData('userids', roleData.userids.filter(id => !filteredUserIds.includes(id)));
+        } else {
+            // Select all filtered users
+            const filteredUserIds = filteredUsersForSelection.map(user => user.id);
+            const newUserIds = [...new Set([...roleData.userids, ...filteredUserIds])];
+            setRoleData('userids', newUserIds);
+        }
+    };
+
+    // Remove a selected user
+    const removeSelectedUser = (userId) => {
+        setRoleData('userids', roleData.userids.filter(id => id !== userId));
+    };
+
+    // Clear all selected users
+    const clearAllSelectedUsers = () => {
+        setRoleData('userids', []);
+    };
+
+    // Close dropdown when clicking outside
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (isUserDropdownOpen && !event.target.closest('.user-dropdown-container')) {
+                setIsUserDropdownOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, [isUserDropdownOpen]);
+
     // Handle opening Add User modal
-    const handleOpenAddModal = () => {
-        reset(); // Reset form data to initial state
-        setSelectedUser(null); // Clear selected user
-        setUsernameError(''); // Clear validation errors
-        setEmailError('');
-        setIsAddModalOpen(true);
+    const goToCreatePage = () => {
+        router.visit(route('user-management.create'));
     };
 
     // Check for duplicate username
@@ -317,7 +439,19 @@ export default function UserManagement({ auth, users = [], companies = [], userL
                                 <span className="sm:hidden">{isRefreshing ? '...' : 'Refresh'}</span>
                             </Button>
                             <Button 
-                                onClick={handleOpenAddModal}
+                                onClick={() => handleAssignRoles()}
+                                className={`gap-2 transition-colors duration-200 ${
+                                    theme === 'dark' 
+                                        ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600'
+                                        : 'bg-slate-500 hover:bg-slate-400 text-white border-slate-400'
+                                }`}
+                            >
+                                <UserCog className="h-4 w-4" />
+                                <span className="hidden sm:inline">Assign Roles</span>
+                                <span className="sm:hidden">Roles</span>
+                            </Button>
+                            <Button 
+                                onClick={goToCreatePage}
                                 className={`gap-2 transition-colors duration-200 ${
                                     theme === 'dark' 
                                         ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600'
@@ -517,6 +651,9 @@ export default function UserManagement({ auth, users = [], companies = [], userL
                                     }`}>Level</TableHead>
                                     <TableHead className={`font-semibold transition-colors duration-200 ${
                                         theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                                    }`}>Roles</TableHead>
+                                    <TableHead className={`font-semibold transition-colors duration-200 ${
+                                        theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
                                     }`}>Status</TableHead>
                                     <TableHead className={`font-semibold transition-colors duration-200 ${
                                         theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
@@ -548,6 +685,33 @@ export default function UserManagement({ auth, users = [], companies = [], userL
                                                 {userLevels.find(level => level.id === user.user_levelid)?.levelname || 'Unknown'}
                                             </TableCell>
                                             <TableCell>
+                                                <div className="flex flex-wrap gap-1">
+                                                    {user.roles?.slice(0, 2).map((role) => (
+                                                        <span key={role.id} className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${
+                                                            theme === 'dark' 
+                                                                ? 'bg-blue-900 text-blue-200' 
+                                                                : 'bg-blue-100 text-blue-800'
+                                                        }`}>
+                                                            {role.rolename}
+                                                        </span>
+                                                    ))}
+                                                    {user.roles?.length > 2 && (
+                                                        <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-medium ${
+                                                            theme === 'dark' 
+                                                                ? 'bg-slate-700 text-slate-300' 
+                                                                : 'bg-slate-100 text-slate-600'
+                                                        }`}>
+                                                            +{user.roles.length - 2} more
+                                                        </span>
+                                                    )}
+                                                    {(!user.roles || user.roles.length === 0) && (
+                                                        <span className={`text-xs transition-colors duration-200 ${
+                                                            theme === 'dark' ? 'text-slate-400' : 'text-gray-400'
+                                                        }`}>No roles</span>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
                                                 <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
                                                     user.status === 'available' || user.status === 0
                                                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
@@ -566,23 +730,34 @@ export default function UserManagement({ auth, users = [], companies = [], userL
                                             </TableCell>
                                             <TableCell>
                                                 <div className="flex items-center gap-1">
+                                                    <Link href={route('user-management.show', user.id)}>
+                                                        <Button 
+                                                            variant="ghost" 
+                                                            size="sm" 
+                                                            className="h-8 w-8 p-0"
+                                                            title="View User"
+                                                        >
+                                                            <Eye className="h-4 w-4" />
+                                                        </Button>
+                                                    </Link>
+                                                    <Link href={route('user-management.edit', user.id)}>
+                                                        <Button 
+                                                            variant="ghost" 
+                                                            size="sm" 
+                                                            className="h-8 w-8 p-0"
+                                                            title="Edit User"
+                                                        >
+                                                            <Edit className="h-4 w-4" />
+                                                        </Button>
+                                                    </Link>
                                                     <Button 
                                                         variant="ghost" 
                                                         size="sm" 
                                                         className="h-8 w-8 p-0"
-                                                        title="View Details"
-                                                        onClick={() => handleEditUser(user)}
+                                                        title="Assign Roles"
+                                                        onClick={() => handleAssignRoles(user)}
                                                     >
-                                                        <Eye className="h-4 w-4" />
-                                                    </Button>
-                                                    <Button 
-                                                        variant="ghost" 
-                                                        size="sm" 
-                                                        className="h-8 w-8 p-0"
-                                                        title="Edit User"
-                                                        onClick={() => handleEditUser(user)}
-                                                    >
-                                                        <Edit className="h-4 w-4" />
+                                                        <Shield className="h-4 w-4" />
                                                     </Button>
                                                     <Button 
                                                         variant="ghost" 
@@ -605,7 +780,7 @@ export default function UserManagement({ auth, users = [], companies = [], userL
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={8} className="text-center py-8">
+                                        <TableCell colSpan={9} className="text-center py-8">
                                             <div className="flex flex-col items-center gap-2">
                                                 <Users className="h-12 w-12 text-slate-400" />
                                                 <p className={`text-lg font-medium transition-colors duration-200 ${
@@ -713,412 +888,9 @@ export default function UserManagement({ auth, users = [], companies = [], userL
                 </div>
             </div>
 
-            {/* Add User Modal */}
-            <Dialog open={isAddModalOpen} onOpenChange={(open) => {
-                setIsAddModalOpen(open);
-                if (!open) {
-                    reset(); // Reset form when modal is closed
-                    setSelectedUser(null);
-                    setUsernameError('');
-                    setEmailError('');
-                }
-            }}>
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>Add New User</DialogTitle>
-                        <DialogDescription>
-                            Create a new user account with appropriate permissions.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={handleAddUser} className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <Label htmlFor="user_firstname">First Name</Label>
-                                <Input
-                                    id="user_firstname"
-                                    value={data.user_firstname}
-                                    onChange={(e) => setData('user_firstname', e.target.value)}
-                                    required
-                                />
-                                {errors.user_firstname && <p className="text-red-500 text-sm">{errors.user_firstname}</p>}
-                            </div>
-                            <div>
-                                <Label htmlFor="user_lastname">Last Name</Label>
-                                <Input
-                                    id="user_lastname"
-                                    value={data.user_lastname}
-                                    onChange={(e) => setData('user_lastname', e.target.value)}
-                                    required
-                                />
-                                {errors.user_lastname && <p className="text-red-500 text-sm">{errors.user_lastname}</p>}
-                            </div>
-                        </div>
+            {/* Add User now uses dedicated page; modal removed */}
 
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <Label htmlFor="username">Username</Label>
-                                <Input
-                                    id="username"
-                                    value={data.username}
-                                    onChange={(e) => {
-                                        setData('username', e.target.value);
-                                        checkUsernameDuplicate(e.target.value);
-                                    }}
-                                    className={usernameError ? 'border-red-500' : ''}
-                                    required
-                                />
-                                {(errors.username || usernameError) && (
-                                    <p className="text-red-500 text-sm">{errors.username || usernameError}</p>
-                                )}
-                            </div>
-                            <div>
-                                <Label htmlFor="emailadd">Email</Label>
-                                <Input
-                                    id="emailadd"
-                                    type="email"
-                                    value={data.emailadd}
-                                    onChange={(e) => {
-                                        setData('emailadd', e.target.value);
-                                        checkEmailDuplicate(e.target.value);
-                                    }}
-                                    className={emailError ? 'border-red-500' : ''}
-                                    required
-                                />
-                                {(errors.emailadd || emailError) && (
-                                    <p className="text-red-500 text-sm">{errors.emailadd || emailError}</p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div>
-                            <Label htmlFor="password">Password</Label>
-                            <Input
-                                id="password"
-                                type="password"
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                required
-                            />
-                            {errors.password && <p className="text-red-500 text-sm">{errors.password}</p>}
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-4">
-                            <div>
-                                <Label htmlFor="user_levelid">User Level</Label>
-                                <Select value={data.user_levelid} onValueChange={(value) => setData('user_levelid', value)}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select level">
-                                            {(() => {
-                                                if (!data.user_levelid) return null;
-                                                const level = userLevels.find(level => 
-                                                    level.id == data.user_levelid || 
-                                                    level.id.toString() === data.user_levelid.toString()
-                                                );
-                                                return level?.levelname || `Level ${data.user_levelid}`;
-                                            })()}
-                                        </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {userLevels && userLevels.length > 0 ? (
-                                            userLevels.map((level) => (
-                                                <SelectItem key={level.id} value={level.id.toString()}>
-                                                    {level.levelname || `Level ${level.id}`}
-                                                </SelectItem>
-                                            ))
-                                        ) : (
-                                            <div className="px-2 py-1.5 text-sm text-slate-500">
-                                                No user levels available
-                                            </div>
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                                {errors.user_levelid && <p className="text-red-500 text-sm">{errors.user_levelid}</p>}
-                            </div>
-                            <div>
-                                <Label htmlFor="user_groupid">User Group</Label>
-                                <Select value={data.user_groupid} onValueChange={(value) => setData('user_groupid', value)}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select group">
-                                            {(() => {
-                                                if (!data.user_groupid) return null;
-                                                const group = userGroups.find(group => 
-                                                    group.id == data.user_groupid || 
-                                                    group.id.toString() === data.user_groupid.toString()
-                                                );
-                                                return group?.groupname || `Group ${data.user_groupid}`;
-                                            })()}
-                                        </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {userGroups && userGroups.length > 0 ? (
-                                            userGroups.map((group) => (
-                                                <SelectItem key={group.id} value={group.id.toString()}>
-                                                    {group.groupname || `Group ${group.id}`}
-                                                </SelectItem>
-                                            ))
-                                        ) : (
-                                            <div className="px-2 py-1.5 text-sm text-slate-500">
-                                                No user groups available
-                                            </div>
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                                {errors.user_groupid && <p className="text-red-500 text-sm">{errors.user_groupid}</p>}
-                            </div>
-                            <div>
-                                <Label htmlFor="companyid">Company</Label>
-                                <Select value={data.companyid} onValueChange={(value) => setData('companyid', value)}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select company">
-                                            {(() => {
-                                                if (!data.companyid) return null;
-                                                const company = companies.find(company => 
-                                                    company.id == data.companyid || 
-                                                    company.id.toString() === data.companyid.toString()
-                                                );
-                                                console.log('Looking for company ID:', data.companyid, 'Found:', company);
-                                                return company?.clientname || `Company ${data.companyid}`;
-                                            })()}
-                                        </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {companies && companies.length > 0 ? (
-                                            companies.map((company) => (
-                                                <SelectItem key={company.id} value={company.id.toString()}>
-                                                    {company.clientname || `Company ${company.id}`}
-                                                </SelectItem>
-                                            ))
-                                        ) : (
-                                            <div className="px-2 py-1.5 text-sm text-slate-500">
-                                                No companies available
-                                            </div>
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                                {errors.companyid && <p className="text-red-500 text-sm">{errors.companyid}</p>}
-                            </div>
-                        </div>
-
-                        <div className="flex justify-end gap-3">
-                            <Button type="button" variant="outline" onClick={() => {
-                                setIsAddModalOpen(false);
-                                reset();
-                                setSelectedUser(null);
-                                setUsernameError('');
-                                setEmailError('');
-                            }}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={processing || usernameError || emailError}>
-                                {processing ? 'Creating...' : 'Create User'}
-                            </Button>
-                        </div>
-                    </form>
-                </DialogContent>
-            </Dialog>
-
-            {/* Edit User Modal */}
-            <Dialog open={isEditModalOpen} onOpenChange={(open) => {
-                setIsEditModalOpen(open);
-                if (!open) {
-                    reset(); // Reset form when modal is closed
-                    setSelectedUser(null);
-                    setUsernameError('');
-                    setEmailError('');
-                }
-            }}>
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>Edit User</DialogTitle>
-                        <DialogDescription>
-                            Update user information and permissions.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={handleUpdateUser} className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <Label htmlFor="edit_user_firstname">First Name</Label>
-                                <Input
-                                    id="edit_user_firstname"
-                                    value={data.user_firstname}
-                                    onChange={(e) => setData('user_firstname', e.target.value)}
-                                    required
-                                />
-                                {errors.user_firstname && <p className="text-red-500 text-sm">{errors.user_firstname}</p>}
-                            </div>
-                            <div>
-                                <Label htmlFor="edit_user_lastname">Last Name</Label>
-                                <Input
-                                    id="edit_user_lastname"
-                                    value={data.user_lastname}
-                                    onChange={(e) => setData('user_lastname', e.target.value)}
-                                    required
-                                />
-                                {errors.user_lastname && <p className="text-red-500 text-sm">{errors.user_lastname}</p>}
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <Label htmlFor="edit_username">Username</Label>
-                                <Input
-                                    id="edit_username"
-                                    value={data.username}
-                                    onChange={(e) => {
-                                        setData('username', e.target.value);
-                                        checkUsernameDuplicate(e.target.value);
-                                    }}
-                                    className={usernameError ? 'border-red-500' : ''}
-                                    required
-                                />
-                                {(errors.username || usernameError) && (
-                                    <p className="text-red-500 text-sm">{errors.username || usernameError}</p>
-                                )}
-                            </div>
-                            <div>
-                                <Label htmlFor="edit_emailadd">Email</Label>
-                                <Input
-                                    id="edit_emailadd"
-                                    type="email"
-                                    value={data.emailadd}
-                                    onChange={(e) => {
-                                        setData('emailadd', e.target.value);
-                                        checkEmailDuplicate(e.target.value);
-                                    }}
-                                    className={emailError ? 'border-red-500' : ''}
-                                    required
-                                />
-                                {(errors.emailadd || emailError) && (
-                                    <p className="text-red-500 text-sm">{errors.emailadd || emailError}</p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div>
-                            <Label htmlFor="edit_password">New Password (leave blank to keep current)</Label>
-                            <Input
-                                id="edit_password"
-                                type="password"
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                            />
-                            {errors.password && <p className="text-red-500 text-sm">{errors.password}</p>}
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-4">
-                            <div>
-                                <Label htmlFor="edit_user_levelid">User Level</Label>
-                                <Select value={data.user_levelid} onValueChange={(value) => setData('user_levelid', value)}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select level">
-                                            {(() => {
-                                                if (!data.user_levelid) return null;
-                                                const level = userLevels.find(level => 
-                                                    level.id == data.user_levelid || 
-                                                    level.id.toString() === data.user_levelid.toString()
-                                                );
-                                                return level?.levelname || `Level ${data.user_levelid}`;
-                                            })()}
-                                        </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {userLevels && userLevels.length > 0 ? (
-                                            userLevels.map((level) => (
-                                                <SelectItem key={level.id} value={level.id.toString()}>
-                                                    {level.levelname || `Level ${level.id}`}
-                                                </SelectItem>
-                                            ))
-                                        ) : (
-                                            <div className="px-2 py-1.5 text-sm text-slate-500">
-                                                No user levels available
-                                            </div>
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                                {errors.user_levelid && <p className="text-red-500 text-sm">{errors.user_levelid}</p>}
-                            </div>
-                            <div>
-                                <Label htmlFor="edit_user_groupid">User Group</Label>
-                                <Select value={data.user_groupid} onValueChange={(value) => setData('user_groupid', value)}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select group">
-                                            {(() => {
-                                                if (!data.user_groupid) return null;
-                                                const group = userGroups.find(group => 
-                                                    group.id == data.user_groupid || 
-                                                    group.id.toString() === data.user_groupid.toString()
-                                                );
-                                                return group?.groupname || `Group ${data.user_groupid}`;
-                                            })()}
-                                        </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {userGroups && userGroups.length > 0 ? (
-                                            userGroups.map((group) => (
-                                                <SelectItem key={group.id} value={group.id.toString()}>
-                                                    {group.groupname || `Group ${group.id}`}
-                                                </SelectItem>
-                                            ))
-                                        ) : (
-                                            <div className="px-2 py-1.5 text-sm text-slate-500">
-                                                No user groups available
-                                            </div>
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                                {errors.user_groupid && <p className="text-red-500 text-sm">{errors.user_groupid}</p>}
-                            </div>
-                            <div>
-                                <Label htmlFor="edit_companyid">Company</Label>
-                                <Select value={data.companyid} onValueChange={(value) => setData('companyid', value)}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select company">
-                                            {(() => {
-                                                if (!data.companyid) return null;
-                                                const company = companies.find(company => 
-                                                    company.id == data.companyid || 
-                                                    company.id.toString() === data.companyid.toString()
-                                                );
-                                                console.log('Looking for company ID:', data.companyid, 'Found:', company);
-                                                return company?.clientname || `Company ${data.companyid}`;
-                                            })()}
-                                        </SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {companies && companies.length > 0 ? (
-                                            companies.map((company) => (
-                                                <SelectItem key={company.id} value={company.id.toString()}>
-                                                    {company.clientname || `Company ${company.id}`}
-                                                </SelectItem>
-                                            ))
-                                        ) : (
-                                            <div className="px-2 py-1.5 text-sm text-slate-500">
-                                                No companies available
-                                            </div>
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                                {errors.companyid && <p className="text-red-500 text-sm">{errors.companyid}</p>}
-                            </div>
-                        </div>
-
-                        <div className="flex justify-end gap-3">
-                            <Button type="button" variant="outline" onClick={() => {
-                                setIsEditModalOpen(false);
-                                reset();
-                                setSelectedUser(null);
-                                setUsernameError('');
-                                setEmailError('');
-                            }}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={processing || usernameError || emailError}>
-                                {processing ? 'Updating...' : 'Update User'}
-                            </Button>
-                        </div>
-                    </form>
-                </DialogContent>
-            </Dialog>
+            {/* Edit User now uses dedicated page; modal removed */}
 
             {/* Deactivate User Alert Dialog */}
             <AlertDialog open={isDeactivateAlertOpen} onOpenChange={setIsDeactivateAlertOpen}>
@@ -1151,6 +923,239 @@ export default function UserManagement({ auth, users = [], companies = [], userL
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            {/* Role Assignment Modal */}
+            <Dialog open={isRoleAssignmentModalOpen} onOpenChange={(open) => {
+                setIsRoleAssignmentModalOpen(open);
+                if (!open) {
+                    resetRole();
+                    setSelectedUsersForRoles([]);
+                    setUserSearchTerm('');
+                    setIsUserDropdownOpen(false);
+                }
+            }}>
+                <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+                    <DialogHeader>
+                        <DialogTitle>Assign Roles to User{bulkRoleAssignment ? 's' : ''}</DialogTitle>
+                        <DialogDescription>
+                            {bulkRoleAssignment 
+                                ? `Select roles to assign to ${selectedUsersForRoles.length} user${selectedUsersForRoles.length !== 1 ? 's' : ''}.`
+                                : `Assign roles to ${selectedUsersForRoles[0]?.user_firstname} ${selectedUsersForRoles[0]?.user_lastname}.`
+                            }
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleRoleAssignment} className="space-y-6">
+                        {bulkRoleAssignment ? (
+                            <div className="space-y-4">
+                                <Label className="text-sm font-medium">Select Users</Label>
+                                
+                                {/* Multiselect Dropdown */}
+                                <div className="relative user-dropdown-container">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
+                                        className={`w-full px-3 py-2 text-left border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${
+                                            theme === 'dark'
+                                                ? 'border-slate-600 bg-slate-800 text-slate-200 focus:ring-blue-400'
+                                                : 'border-gray-300 bg-white text-gray-900 focus:ring-blue-500'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <span className="truncate">
+                                                {selectedUserObjects.length === 0 
+                                                    ? 'Select users...' 
+                                                    : `${selectedUserObjects.length} user${selectedUserObjects.length !== 1 ? 's' : ''} selected`
+                                                }
+                                            </span>
+                                            <ChevronDown className={`h-4 w-4 transition-transform ${isUserDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </div>
+                                    </button>
+
+                                    {/* Dropdown Content */}
+                                    {isUserDropdownOpen && (
+                                        <div className={`absolute z-50 w-full mt-1 border rounded-md shadow-lg ${
+                                            theme === 'dark' 
+                                                ? 'border-slate-600 bg-slate-800' 
+                                                : 'border-gray-300 bg-white'
+                                        }`}>
+                                            {/* Search Input */}
+                                            <div className="p-3 border-b border-gray-200 dark:border-slate-700">
+                                                <div className="relative">
+                                                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Search users..."
+                                                        value={userSearchTerm}
+                                                        onChange={(e) => setUserSearchTerm(e.target.value)}
+                                                        className={`w-full pl-10 pr-3 py-2 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                                                            theme === 'dark'
+                                                                ? 'border-slate-600 bg-slate-700 text-slate-200 focus:ring-blue-400'
+                                                                : 'border-gray-300 bg-white text-gray-900 focus:ring-blue-500'
+                                                        }`}
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Select All */}
+                                            <div className="p-3 border-b border-gray-200 dark:border-slate-700">
+                                                <div className="flex items-center space-x-2">
+                                                    <Checkbox
+                                                        id="select-all-users"
+                                                        checked={filteredUsersForSelection.length > 0 && 
+                                                                filteredUsersForSelection.every(user => roleData.userids.includes(user.id))}
+                                                        onCheckedChange={handleSelectAllUsers}
+                                                    />
+                                                    <Label htmlFor="select-all-users" className={`text-sm font-medium ${
+                                                        theme === 'dark' ? 'text-slate-200' : 'text-gray-700'
+                                                    }`}>
+                                                        Select All ({filteredUsersForSelection.length} users)
+                                                    </Label>
+                                                </div>
+                                            </div>
+
+                                            {/* User List */}
+                                            <div className="max-h-64 overflow-y-auto">
+                                                {filteredUsersForSelection.length === 0 ? (
+                                                    <div className="p-3 text-center text-gray-500 dark:text-slate-400">
+                                                        {userSearchTerm ? 'No users found matching your search' : 'No users available'}
+                                                    </div>
+                                                ) : (
+                                                    filteredUsersForSelection.map(user => (
+                                                        <div key={user.id} className="flex items-center space-x-2 p-3 hover:bg-gray-100 dark:hover:bg-slate-700">
+                                                            <Checkbox
+                                                                id={`user-${user.id}`}
+                                                                checked={roleData.userids.includes(user.id)}
+                                                                onCheckedChange={() => handleUserToggle(user.id)}
+                                                            />
+                                                            <Label htmlFor={`user-${user.id}`} className={`text-sm cursor-pointer flex-1 ${
+                                                                theme === 'dark' ? 'text-slate-200' : 'text-gray-700'
+                                                            }`}>
+                                                                <div>
+                                                                    <div className={`font-medium ${
+                                                                        theme === 'dark' ? 'text-slate-100' : 'text-gray-900'
+                                                                    }`}>
+                                                                        {user.user_firstname} {user.user_lastname}
+                                                                    </div>
+                                                                    <div className={`text-xs ${
+                                                                        theme === 'dark' ? 'text-slate-400' : 'text-gray-500'
+                                                                    }`}>
+                                                                        {user.username} - {user.company?.clientname || 'No Company'}
+                                                                    </div>
+                                                                </div>
+                                                            </Label>
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Selected Users Display */}
+                                {selectedUserObjects.length > 0 && (
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <Label className="text-sm font-medium">Selected Users ({selectedUserObjects.length})</Label>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={clearAllSelectedUsers}
+                                                className="text-xs text-red-600 hover:text-red-700"
+                                            >
+                                                Clear All
+                                            </Button>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto border rounded-lg p-3">
+                                            {selectedUserObjects.map(user => (
+                                                <div key={user.id} className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium ${
+                                                    theme === 'dark' 
+                                                        ? 'bg-blue-900 text-blue-200' 
+                                                        : 'bg-blue-100 text-blue-800'
+                                                }`}>
+                                                    {user.user_firstname} {user.user_lastname}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeSelectedUser(user.id)}
+                                                        className="ml-1 hover:text-red-600"
+                                                    >
+                                                        <X className="h-3 w-3" />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {roleErrors.userids && <p className="text-red-500 text-sm">{roleErrors.userids}</p>}
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <Label className="text-sm font-medium">Selected User</Label>
+                                <div className="p-3 border rounded-lg bg-gray-50 dark:bg-slate-700">
+                                    <div className="font-medium">
+                                        {selectedUsersForRoles[0]?.user_firstname} {selectedUsersForRoles[0]?.user_lastname}
+                                    </div>
+                                    <div className="text-sm text-gray-500 dark:text-slate-400">
+                                        {selectedUsersForRoles[0]?.emailadd}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="space-y-4">
+                            <Label className="text-sm font-medium">Available Roles</Label>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto border rounded-lg p-4">
+                                {roles && roles.length > 0 ? (
+                                    roles.map(role => (
+                                        <div key={role.id} className="flex items-start space-x-2 p-2 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700">
+                                            <Checkbox
+                                                id={`role-${role.id}`}
+                                                checked={roleData.roles.includes(role.id)}
+                                                onCheckedChange={(checked) => handleRoleChange(role.id, checked)}
+                                                className="mt-1"
+                                            />
+                                            <Label htmlFor={`role-${role.id}`} className="text-sm cursor-pointer flex-1">
+                                                <div className="font-medium">{role.rolename}</div>
+                                                {role.roledescription && (
+                                                    <div className="text-xs text-gray-500 dark:text-slate-400">
+                                                        {role.roledescription}
+                                                    </div>
+                                                )}
+                                            </Label>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div className="col-span-2 text-center py-4 text-gray-500">
+                                        No roles available
+                                    </div>
+                                )}
+                            </div>
+                            {roleErrors.roles && <p className="text-red-500 text-sm">{roleErrors.roles}</p>}
+                        </div>
+
+                        <div className="flex justify-end gap-3 pt-4 border-t">
+                            <Button type="button" variant="outline" onClick={() => {
+                                setIsRoleAssignmentModalOpen(false);
+                                resetRole();
+                                setSelectedUsersForRoles([]);
+                            }}>
+                                Cancel
+                            </Button>
+                            <Button 
+                                type="submit" 
+                                disabled={roleProcessing || roleData.userids.length === 0 || roleData.roles.length === 0}
+                            >
+                                {roleProcessing ? 'Assigning...' : 
+                                    bulkRoleAssignment 
+                                        ? `Assign ${roleData.roles.length} Role${roleData.roles.length !== 1 ? 's' : ''} to ${roleData.userids.length} User${roleData.userids.length !== 1 ? 's' : ''}`
+                                        : `Assign ${roleData.roles.length} Role${roleData.roles.length !== 1 ? 's' : ''} to ${selectedUsersForRoles[0]?.user_firstname || 'User'}`
+                                }
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </Layout>
     );
 }

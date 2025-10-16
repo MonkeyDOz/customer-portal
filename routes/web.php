@@ -69,6 +69,12 @@ Route::middleware(['auth'])->group(function () {
     // User Management routes
     // User Management accepts multiple permission name variants
     Route::get('/user-management', [UserManagementController::class, 'index'])->middleware('permission:user-management-view,user.management.view,user_management.view,User Management - View')->name('user-management.index');
+    // Place specific routes BEFORE parameterized routes to avoid collisions
+    Route::get('/user-management/create', [UserManagementController::class, 'create'])->middleware('permission:user-management-create,user.management.create,user_management.create,User Management - Create')->name('user-management.create');
+    Route::get('/user-management/{user}', [UserManagementController::class, 'show'])->middleware('permission:user-management-view,user.management.view,user_management.view,User Management - View')->name('user-management.show');
+    // Page routes for create/edit
+    Route::get('/user-management/{user}/edit', [UserManagementController::class, 'edit'])->middleware('permission:user-management-edit,user.management.edit,user_management.edit,User Management - Edit')->name('user-management.edit');
+    // Actions
     Route::post('/users', [UserManagementController::class, 'store'])->middleware('permission:user-management-create,user.management.create,user_management.create,User Management - Create')->name('users.store');
     Route::put('/users/{user}', [UserManagementController::class, 'update'])->middleware('permission:user-management-edit,user.management.edit,user_management.edit,User Management - Edit')->name('users.update');
     Route::put('/users/{user}/activate', [UserManagementController::class, 'activate'])->middleware('permission:user-management-edit,user.management.edit,user_management.edit,User Management - Edit')->name('users.activate');
@@ -111,6 +117,7 @@ Route::middleware(['auth', 'web', 'permission:permission-management-view'])->pre
     Route::get('/', [App\Http\Controllers\PermissionManagementController::class, 'index'])->name('index');
     Route::get('/create', [App\Http\Controllers\PermissionManagementController::class, 'create'])->middleware('permission:permission-management-create')->name('create');
     Route::post('/', [App\Http\Controllers\PermissionManagementController::class, 'store'])->middleware('permission:permission-management-create')->name('store');
+    Route::get('/{permission}', [App\Http\Controllers\PermissionManagementController::class, 'show'])->name('show');
     Route::get('/{permission}/edit', [App\Http\Controllers\PermissionManagementController::class, 'edit'])->middleware('permission:permission-management-edit')->name('edit');
     Route::put('/{permission}', [App\Http\Controllers\PermissionManagementController::class, 'update'])->middleware('permission:permission-management-edit')->name('update');
     Route::delete('/{permission}', [App\Http\Controllers\PermissionManagementController::class, 'destroy'])->middleware('permission:permission-management-delete')->name('destroy');

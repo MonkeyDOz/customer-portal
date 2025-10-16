@@ -6,45 +6,74 @@ use App\Models\Role;
 use App\Models\Permission;
 use App\Models\Module;
 use App\Models\ModuleCategory;
+use App\Services\RolePermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class RoleManagementController extends Controller
 {
+    protected $rolePermissionService;
+
+    public function __construct(RolePermissionService $rolePermissionService)
+    {
+        $this->rolePermissionService = $rolePermissionService;
+    }
+
     /**
      * Display the role management page.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $roles = Role::with(['permissions.module.moduleCategory'])->get();
+        $perPage = $request->get('per_page', 15);
+        $search = $request->get('search', '');
+        $statusFilter = $request->get('status', 'all');
         
-        // Get permissions with modules (exclude module IDs 1-11 and category IDs 1-5)
-        $permissions = Permission::with('module.moduleCategory')
-            ->whereHas('module', function($query) {
-                $query->whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-                      ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5]);
-            })
-            ->get();
-            
-        // Get modules (exclude IDs 1-11 and category IDs 1-5)
-        $modules = Module::with('moduleCategory')
-            ->whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-            ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5])
-            ->get();
-            
-        // Get module categories (exclude IDs 1-5)
-        $moduleCategories = ModuleCategory::whereNotIn('id', [1, 2, 3, 4, 5])->get();
-
-        // Load user counts separately to avoid the large query
-        foreach ($roles as $role) {
-            $role->user_count = \DB::table('sys_userroletb')->where('roleid', $role->id)->count();
+        // Build query with filters
+        $query = Role::with(['permissions.module.moduleCategory']);
+        
+        // Apply search filter
+        if (!empty($search)) {
+            $query->where(function($q) use ($search) {
+                $q->where('rolename', 'like', "%{$search}%")
+                  ->orWhere('roledescription', 'like', "%{$search}%");
+            });
         }
+        
+        // Apply status filter
+        if ($statusFilter !== 'all') {
+            $statId = $statusFilter === 'active' ? 1 : 0;
+            $query->where('statid', $statId);
+        }
+        
+        // Get paginated results
+        $rolesPaginated = $query->paginate($perPage);
+        
+        // Get user counts for each role
+        $userCounts = \DB::table('sys_userroletb')
+            ->select('roleid', \DB::raw('COUNT(*) as user_count'))
+            ->whereIn('roleid', $rolesPaginated->pluck('id'))
+            ->groupBy('roleid')
+            ->pluck('user_count', 'roleid');
+        
+        foreach ($rolesPaginated as $role) {
+            $role->user_count = $userCounts->get($role->id, 0);
+        }
+        
+        $permissions = $this->rolePermissionService->getAllPermissions();
+        $modules = $this->rolePermissionService->getAllModules();
+        $moduleCategories = $this->rolePermissionService->getAllModuleCategories();
 
         return inertia('RoleManagement/Index', [
-            'roles' => $roles,
+            'roles' => $rolesPaginated->items(),
+            'rolesPagination' => $rolesPaginated,
             'permissions' => $permissions,
             'modules' => $modules,
             'moduleCategories' => $moduleCategories,
+            'filters' => [
+                'search' => $search,
+                'status' => $statusFilter,
+                'per_page' => $perPage
+            ]
         ]);
     }
 
@@ -53,22 +82,15 @@ class RoleManagementController extends Controller
      */
     public function create()
     {
-        // Get permissions with modules (exclude module IDs 1-11 and category IDs 1-5)
-        $permissions = Permission::with('module.moduleCategory')
-            ->whereHas('module', function($query) {
-                $query->whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-                      ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5]);
-            })
-            ->get();
-            
-        // Get modules (exclude IDs 1-11 and category IDs 1-5)
-        $modules = Module::with('moduleCategory')
-            ->whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-            ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5])
-            ->get();
-            
-        // Get module categories (exclude IDs 1-5)
-        $moduleCategories = ModuleCategory::whereNotIn('id', [1, 2, 3, 4, 5])->get();
+        // Use optimized service methods with caching
+        $permissions = $this->rolePermissionService->getAllPermissions();
+        $modules = $this->rolePermissionService->getAllModules();
+        $moduleCategories = $this->rolePermissionService->getAllModuleCategories();
+
+        // Debug logging
+        \Log::info('RoleManagement Create - Permissions count: ' . $permissions->count());
+        \Log::info('RoleManagement Create - Modules count: ' . $modules->count());
+        \Log::info('RoleManagement Create - Categories count: ' . $moduleCategories->count());
 
         return inertia('RoleManagement/Create', [
             'permissions' => $permissions,
@@ -109,6 +131,9 @@ class RoleManagementController extends Controller
             $role->permissions()->attach($permissionData);
         }
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('roles');
+
         return redirect()->route('role-management.index')
             ->with('success', 'Role created successfully.');
     }
@@ -118,17 +143,10 @@ class RoleManagementController extends Controller
      */
     public function show(Role $role)
     {
-        $role->load(['permissions.module.moduleCategory']);
+        $role = $this->rolePermissionService->getRoleWithUsers($role->id);
         
-        // Load users separately to avoid large query
-        $users = \DB::table('sys_userroletb')
-            ->join('sys_usertb', 'sys_userroletb.userid', '=', 'sys_usertb.id')
-            ->join('sys_clienttb', 'sys_usertb.companyid', '=', 'sys_clienttb.id')
-            ->where('sys_userroletb.roleid', $role->id)
-            ->select('sys_usertb.*', 'sys_clienttb.clientname as company_name')
-            ->get();
-        
-        $role->users = $users;
+        // Debug logging
+        \Log::info('RoleManagement Show - Role permissions count: ' . $role->permissions->count());
         
         return inertia('RoleManagement/Show', [
             'role' => $role,
@@ -142,22 +160,16 @@ class RoleManagementController extends Controller
     {
         $role->load('permissions');
         
-        // Get permissions with modules (exclude module IDs 1-11 and category IDs 1-5)
-        $permissions = Permission::with('module.moduleCategory')
-            ->whereHas('module', function($query) {
-                $query->whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-                      ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5]);
-            })
-            ->get();
-            
-        // Get modules (exclude IDs 1-11 and category IDs 1-5)
-        $modules = Module::with('moduleCategory')
-            ->whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-            ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5])
-            ->get();
-            
-        // Get module categories (exclude IDs 1-5)
-        $moduleCategories = ModuleCategory::whereNotIn('id', [1, 2, 3, 4, 5])->get();
+        // Use optimized service methods with caching
+        $permissions = $this->rolePermissionService->getAllPermissions();
+        $modules = $this->rolePermissionService->getAllModules();
+        $moduleCategories = $this->rolePermissionService->getAllModuleCategories();
+
+        // Debug logging
+        \Log::info('RoleManagement Edit - Permissions count: ' . $permissions->count());
+        \Log::info('RoleManagement Edit - Modules count: ' . $modules->count());
+        \Log::info('RoleManagement Edit - Categories count: ' . $moduleCategories->count());
+        \Log::info('RoleManagement Edit - Role permissions count: ' . $role->permissions->count());
 
         return inertia('RoleManagement/Edit', [
             'role' => $role,
@@ -203,6 +215,9 @@ class RoleManagementController extends Controller
             $role->permissions()->detach();
         }
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('roles');
+
         return redirect()->route('role-management.index')
             ->with('success', 'Role updated successfully.');
     }
@@ -221,6 +236,9 @@ class RoleManagementController extends Controller
         $role->permissions()->detach();
         $role->delete();
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('roles');
+
         return redirect()->route('role-management.index')
             ->with('success', 'Role deleted successfully.');
     }
@@ -232,6 +250,9 @@ class RoleManagementController extends Controller
     {
         $role->update(['statid' => 1]);
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('roles');
+
         return redirect()->route('role-management.index')
             ->with('success', 'Role activated successfully.');
     }
@@ -242,6 +263,9 @@ class RoleManagementController extends Controller
     public function deactivate(Role $role)
     {
         $role->update(['statid' => 0]);
+
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('roles');
 
         return redirect()->route('role-management.index')
             ->with('success', 'Role deactivated successfully.');

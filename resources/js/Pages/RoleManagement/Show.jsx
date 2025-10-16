@@ -81,6 +81,12 @@ export default function Show({ role }) {
                                 {role.permissions && role.permissions.length > 0 ? (
                                     <div className="space-y-4">
                                         {Object.entries(role.permissions.reduce((acc, permission) => {
+                                            // Skip permissions without valid module data
+                                            if (!permission.module || !permission.module.modulecategoryid) {
+                                                console.warn('Permission without valid module data:', permission);
+                                                return acc;
+                                            }
+                                            
                                             const categoryId = permission.module.modulecategoryid;
                                             if (!acc[categoryId]) {
                                                 acc[categoryId] = {

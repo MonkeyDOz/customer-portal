@@ -5,24 +5,74 @@ namespace App\Http\Controllers;
 use App\Models\SysUser;
 use App\Models\Role;
 use App\Models\Company;
+use App\Services\RolePermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class UserRoleController extends Controller
 {
+    protected $rolePermissionService;
+
+    public function __construct(RolePermissionService $rolePermissionService)
+    {
+        $this->rolePermissionService = $rolePermissionService;
+    }
+
     /**
      * Display the user role assignment page.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $users = SysUser::with(['company', 'userLevel', 'userGroup', 'roles'])->get();
-        $roles = Role::all();
-        $companies = Company::select('id', 'clientname')->orderBy('clientname')->get();
+        $perPage = $request->get('per_page', 15);
+        $search = $request->get('search', '');
+        $companyFilter = $request->get('company', 'all');
+        $roleFilter = $request->get('role', 'all');
+        
+        // Build query with filters
+        $query = SysUser::with(['company', 'userLevel', 'userGroup', 'roles']);
+        
+        // Apply search filter
+        if (!empty($search)) {
+            $query->where(function($q) use ($search) {
+                $q->where('user_firstname', 'like', "%{$search}%")
+                  ->orWhere('user_lastname', 'like', "%{$search}%")
+                  ->orWhere('username', 'like', "%{$search}%")
+                  ->orWhere('emailadd', 'like', "%{$search}%");
+            });
+        }
+        
+        // Apply company filter
+        if ($companyFilter !== 'all') {
+            $query->where('companyid', $companyFilter);
+        }
+        
+        // Apply role filter
+        if ($roleFilter !== 'all') {
+            $query->whereHas('roles', function($q) use ($roleFilter) {
+                $q->where('id', $roleFilter);
+            });
+        }
+        
+        // Get paginated results
+        $usersPaginated = $query->paginate($perPage);
+        $roles = $this->rolePermissionService->getAllRoles();
+        
+        // Cache companies as they don't change often
+        $companies = \Cache::remember('companies_list', 3600, function() {
+            return Company::select('id', 'clientname')->orderBy('clientname')->get();
+        });
 
         return inertia('UserRoleManagement/Index', [
-            'users' => $users,
+            'users' => $usersPaginated->items(), // Extract the actual user data array
+            'usersPagination' => $usersPaginated, // Include pagination info for future use
             'roles' => $roles,
             'companies' => $companies,
+            'filters' => [
+                'search' => $search,
+                'company' => $companyFilter,
+                'role' => $roleFilter,
+                'per_page' => $perPage
+            ]
         ]);
     }
 
@@ -31,9 +81,18 @@ class UserRoleController extends Controller
      */
     public function create()
     {
-        $users = SysUser::with(['company', 'userLevel', 'userGroup', 'roles'])->get();
-        $roles = Role::all();
-        $companies = Company::select('id', 'clientname')->orderBy('clientname')->get();
+        // Get all users for dropdown selection
+        $users = SysUser::with(['company', 'userLevel', 'userGroup', 'roles'])
+            ->orderBy('user_firstname')
+            ->orderBy('user_lastname')
+            ->get();
+            
+        $roles = $this->rolePermissionService->getAllRoles();
+        
+        // Cache companies as they don't change often
+        $companies = \Cache::remember('companies_list', 3600, function() {
+            return Company::select('id', 'clientname')->orderBy('clientname')->get();
+        });
 
         return inertia('UserRoleManagement/Assign', [
             'users' => $users,
@@ -43,19 +102,21 @@ class UserRoleController extends Controller
     }
 
     /**
-     * Assign roles to a user.
+     * Assign roles to multiple users.
      */
     public function store(Request $request)
     {
         $request->validate([
-            'userid' => 'required|integer|exists:sys_usertb,id',
+            'userids' => 'required|array|min:1',
+            'userids.*' => 'integer|exists:sys_usertb,id',
             'roles' => 'required|array|min:1',
             'roles.*' => 'exists:sys_rolestb,id',
         ]);
 
-        $user = SysUser::findOrFail($request->userid);
+        $users = SysUser::whereIn('id', $request->userids)->get();
+        $assignedCount = 0;
         
-        // Sync roles for the user
+        // Prepare role data with timestamps
         $roleData = [];
         foreach ($request->roles as $roleId) {
             $roleData[$roleId] = [
@@ -63,10 +124,30 @@ class UserRoleController extends Controller
                 'createdby_userid' => auth()->id()
             ];
         }
-        $user->roles()->sync($roleData);
+
+        // Assign roles to each user
+        foreach ($users as $user) {
+            $user->roles()->sync($roleData);
+            $user->clearPermissionCache();
+            $assignedCount++;
+        }
+
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('users');
+
+        $message = $assignedCount === 1 
+            ? 'Roles assigned successfully to 1 user.'
+            : "Roles assigned successfully to {$assignedCount} users.";
+
+        // Check if this is an AJAX request or if redirect is specified
+        if ($request->ajax() || $request->has('redirect_to')) {
+            $redirectTo = $request->get('redirect_to', 'user-role.index');
+            return redirect()->route($redirectTo)
+                ->with('success', $message);
+        }
 
         return redirect()->route('user-role.index')
-            ->with('success', 'Roles assigned successfully.');
+            ->with('success', $message);
     }
 
     /**
@@ -75,8 +156,12 @@ class UserRoleController extends Controller
     public function edit(SysUser $user)
     {
         $user->load(['company', 'userLevel', 'userGroup', 'roles']);
-        $roles = Role::all();
-        $companies = Company::select('id', 'clientname')->orderBy('clientname')->get();
+        $roles = $this->rolePermissionService->getAllRoles();
+        
+        // Cache companies as they don't change often
+        $companies = \Cache::remember('companies_list', 3600, function() {
+            return Company::select('id', 'clientname')->orderBy('clientname')->get();
+        });
 
         return inertia('UserRoleManagement/Edit', [
             'user' => $user,
@@ -105,6 +190,10 @@ class UserRoleController extends Controller
         }
         $user->roles()->sync($roleData);
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('users');
+        $user->clearPermissionCache();
+
         return redirect()->route('user-role.index')
             ->with('success', 'User roles updated successfully.');
     }
@@ -116,6 +205,10 @@ class UserRoleController extends Controller
     {
         $user->roles()->detach();
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('users');
+        $user->clearPermissionCache();
+
         return redirect()->route('user-role.index')
             ->with('success', 'All roles removed from user successfully.');
     }
@@ -125,9 +218,7 @@ class UserRoleController extends Controller
      */
     public function getUsersByCompany($companyId)
     {
-        $users = SysUser::with(['company', 'userLevel', 'userGroup', 'roles'])
-            ->where('companyid', $companyId)
-            ->get();
+        $users = $this->rolePermissionService->getUsersByCompany($companyId);
 
         return response()->json($users);
     }
@@ -137,13 +228,8 @@ class UserRoleController extends Controller
      */
     public function getUserRoles(SysUser $user)
     {
-        $user->load(['roles', 'company', 'userLevel', 'userGroup']);
-        $allRoles = Role::all();
+        $data = $this->rolePermissionService->getUserRolesAndPermissions($user->id);
 
-        return response()->json([
-            'user' => $user,
-            'currentRoles' => $user->roles,
-            'availableRoles' => $allRoles,
-        ]);
+        return response()->json($data);
     }
 }

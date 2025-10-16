@@ -26,77 +26,24 @@ class PagePermissionSeeder extends Seeder
     {
         $now = now();
 
-        // 0) Ensure core module categories exist
-        $categoryOrder = 1;
-        $categories = [
-            'Dashboard',
-            'Customer Portal',
-            'User Management',
-            'Disbursement',
-            'Reports',
-            'Settings',
-        ];
-        $categoryByName = [];
-        foreach ($categories as $catName) {
-            $cat = ModuleCategory::firstOrCreate(
-                ['modulecategory' => $catName],
-                [
-                    'statid' => 1,
-                    'modulecategoryorderno' => $categoryOrder++,
-                    'datecreated' => $now,
-                    'createdby_userid' => 1,
-                    'modulecategorylogo' => '',
-                ]
-            );
-            $categoryByName[$catName] = $cat;
-        }
-
-        // 1) Ensure required modules exist and are grouped into categories
-        $desiredModules = [
-            // Dashboard
-            ['name' => 'Dashboard', 'path' => '/dashboard', 'category' => 'Dashboard', 'order' => 1],
-            // Customers
-            ['name' => 'Customers', 'path' => '/customers', 'category' => 'Customer Portal', 'order' => 10],
-            // Disbursement
-            ['name' => 'Disbursements', 'path' => '/disbursements', 'category' => 'Disbursement', 'order' => 20],
-            // User Management
-            ['name' => 'User Management', 'path' => '/user-management', 'category' => 'User Management', 'order' => 30],
-            // Role Management
-            ['name' => 'Role Management', 'path' => '/role-management', 'category' => 'User Management', 'order' => 31],
-            // Permission Management
-            ['name' => 'Permission Management', 'path' => '/permission-management', 'category' => 'Settings', 'order' => 90],
-            // User Roles
-            ['name' => 'User Roles', 'path' => '/user-role', 'category' => 'User Management', 'order' => 32],
-        ];
-
-        foreach ($desiredModules as $dm) {
-            $cat = $categoryByName[$dm['category']];
-            Module::firstOrCreate(
-                ['modulename' => $dm['name']],
-                [
-                    'modulecategoryid' => $cat->id,
-                    'statid' => 1,
-                    'modulepath' => $dm['path'],
-                    'moduleorderno' => $dm['order'],
-                    'datecreated' => $now,
-                    'createdby_userid' => 1,
-                    'modulepath_index' => '',
-                    'modulepath_module' => '',
-                    'secondlevel' => 0,
-                    'firstlevel' => 0,
-                    'usergroupmasterid' => 0,
-                ]
-            );
-        }
-
-        // Fetch modules (new and existing)
+        // Fetch only existing modules from the database
         $modules = Module::with('moduleCategory')->where('statid', 1)->get();
+
+        if ($modules->isEmpty()) {
+            $this->command->warn('No modules found in database. Please run ModuleSeeder first.');
+            return;
+        }
 
         $standardActions = ['View', 'Create', 'Edit', 'Delete'];
 
         $createdPermissionIds = [];
 
+        // Create permissions only for existing modules
+        $this->command->info('Creating permissions for ' . $modules->count() . ' modules...');
+        
         foreach ($modules as $module) {
+            $this->command->info("Creating permissions for module: {$module->modulename}");
+            
             foreach ($standardActions as $action) {
                 $perm = $this->createPermission([
                     'permissionname' => $module->modulename.' - '.$action,

@@ -3,27 +3,17 @@ import { Head, Link, router } from '@inertiajs/react';
 import Layout from '@/Layouts/Layout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { MoreHorizontal, Plus, Search, Users, Shield, Edit, Trash2, Power, PowerOff } from 'lucide-react';
+import { MoreHorizontal, Plus, Users, Shield, Edit, Trash2, Power, PowerOff } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import PermissionGuard from '@/Components/PermissionGuard';
+import Pagination from '@/Components/Pagination';
+import SearchAndFilters from '@/Components/SearchAndFilters';
 
-export default function Index({ roles, permissions, modules, moduleCategories }) {
+export default function Index({ roles, rolesPagination, permissions, modules, moduleCategories, filters }) {
     const { theme } = useTheme();
-    const [searchTerm, setSearchTerm] = useState('');
-    const [filterStatus, setFilterStatus] = useState('all');
-
-    const filteredRoles = roles.filter(role => {
-        const matchesSearch = role.rolename.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            role.roledescription?.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesStatus = filterStatus === 'all' || 
-                             (filterStatus === 'active' && role.statid === 1) ||
-                             (filterStatus === 'inactive' && role.statid === 0);
-        return matchesSearch && matchesStatus;
-    });
 
     const handleDelete = (role) => {
         if (confirm(`Are you sure you want to delete the role "${role.rolename}"?`)) {
@@ -39,6 +29,19 @@ export default function Index({ roles, permissions, modules, moduleCategories })
             router.post(route(`role-management.${action}`, role.id));
         }
     };
+
+    const additionalFilters = [
+        {
+            key: 'status',
+            label: 'Status',
+            defaultValue: 'all',
+            defaultLabel: 'All Status',
+            options: [
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' }
+            ]
+        }
+    ];
 
     return (
         <Layout>
@@ -69,42 +72,31 @@ export default function Index({ roles, permissions, modules, moduleCategories })
                         <CardTitle>Filters</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="flex gap-4">
-                            <div className="flex-1">
-                                <div className="relative">
-                                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                                    <Input
-                                        placeholder="Search roles..."
-                                        value={searchTerm}
-                                        onChange={(e) => setSearchTerm(e.target.value)}
-                                        className="pl-10"
-                                    />
-                                </div>
-                            </div>
-                            <select
-                                value={filterStatus}
-                                onChange={(e) => setFilterStatus(e.target.value)}
-                                className={`px-3 py-2 border rounded-md focus:outline-none focus:ring-2 transition-colors ${
-                                    theme === 'dark'
-                                        ? 'border-slate-600 bg-slate-800 text-slate-200 focus:ring-blue-400'
-                                        : 'border-gray-300 bg-white text-gray-900 focus:ring-blue-500'
-                                }`}
-                            >
-                                <option value="all">All Status</option>
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
-                        </div>
+                        <SearchAndFilters
+                            routeName="role-management.index"
+                            filters={filters}
+                            searchPlaceholder="Search roles..."
+                            additionalFilters={additionalFilters}
+                        />
                     </CardContent>
                 </Card>
 
                 {/* Roles Table */}
                 <Card>
                     <CardHeader>
-                        <CardTitle>Roles ({filteredRoles.length})</CardTitle>
-                        <CardDescription>
-                            Manage user roles and assign permissions
-                        </CardDescription>
+                        <div className="flex justify-between items-center">
+                            <div>
+                                <CardTitle>
+                                    Roles ({rolesPagination?.total || roles.length})
+                                </CardTitle>
+                                <CardDescription>
+                                    Showing {rolesPagination?.from || 1} to {rolesPagination?.to || roles.length} of {rolesPagination?.total || roles.length} roles
+                                </CardDescription>
+                            </div>
+                            <div className="text-sm text-muted-foreground">
+                                Page {rolesPagination?.current_page || 1} of {rolesPagination?.last_page || 1}
+                            </div>
+                        </div>
                     </CardHeader>
                     <CardContent>
                         <Table>
@@ -119,7 +111,7 @@ export default function Index({ roles, permissions, modules, moduleCategories })
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {filteredRoles.map((role) => (
+                                {roles.map((role) => (
                                     <TableRow key={role.id}>
                                         <TableCell className="font-medium">
                                             {role.rolename}
@@ -209,6 +201,14 @@ export default function Index({ roles, permissions, modules, moduleCategories })
                                 ))}
                             </TableBody>
                         </Table>
+                        
+                        {/* Pagination Controls */}
+                        <Pagination
+                            pagination={rolesPagination}
+                            routeName="role-management.index"
+                            filters={filters}
+                            className="mt-6"
+                        />
                     </CardContent>
                 </Card>
             </div>

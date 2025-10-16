@@ -1,0 +1,182 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use App\Models\Module;
+use App\Models\ModuleCategory;
+
+class ModuleSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        $now = now();
+
+        // First, ensure module categories exist
+        $categories = [
+            ['name' => 'Helpdesk', 'order' => 1],
+            ['name' => 'Client', 'order' => 2],
+            ['name' => 'Services', 'order' => 3],
+            ['name' => 'User Account', 'order' => 4],
+            ['name' => 'Inventory', 'order' => 5],
+            ['name' => 'Disbursement', 'order' => 6],
+            ['name' => 'Customers', 'order' => 7],
+            ['name' => 'User Management', 'order' => 8],
+            ['name' => 'Dashboard', 'order' => 9],
+            ['name' => 'Permission Management', 'order' => 11],
+        ];
+
+        $categoryByName = [];
+        foreach ($categories as $cat) {
+            $category = ModuleCategory::firstOrCreate(
+                ['modulecategory' => $cat['name']],
+                [
+                    'statid' => 1,
+                    'modulecategoryorderno' => $cat['order'],
+                    'datecreated' => $now,
+                    'createdby_userid' => 1,
+                    'modulecategorylogo' => '',
+                ]
+            );
+            $categoryByName[$cat['name']] = $category;
+        }
+
+        // Define modules based on the database structure
+        $modules = [
+            // Helpdesk
+            [
+                'name' => 'Helpdesk',
+                'path' => 'helpdesk.php',
+                'category' => 'Helpdesk',
+                'order' => 1,
+                'index_path' => 'helpdesk/',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // Client/Project Registration
+            [
+                'name' => 'Client Registration',
+                'path' => 'clientsettings.php',
+                'category' => 'Client',
+                'order' => 2,
+                'index_path' => 'clientsettings/',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // User Account/Authority Panel
+            [
+                'name' => 'User Account',
+                'path' => 'userpanel.php',
+                'category' => 'User Account',
+                'order' => 6,
+                'index_path' => 'admin/',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // Inventory
+            [
+                'name' => 'Inventory',
+                'path' => 'inventory.php',
+                'category' => 'Inventory',
+                'order' => 10,
+                'index_path' => '',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // Disbursement
+            [
+                'name' => 'Disbursement',
+                'path' => 'disbursement.php',
+                'category' => 'Disbursement',
+                'order' => 20,
+                'index_path' => '',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // Customer Dashboard
+            [
+                'name' => 'Customer Dashboard',
+                'path' => '/customers',
+                'category' => 'Customers',
+                'order' => 31,
+                'index_path' => 'customers/',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // User Management
+            [
+                'name' => 'User Management',
+                'path' => '/user-management',
+                'category' => 'User Management',
+                'order' => 32,
+                'index_path' => '',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // Role Management
+            [
+                'name' => 'Role Management',
+                'path' => '/role-management',
+                'category' => 'User Management',
+                'order' => 32,
+                'index_path' => '',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // User Roles
+            [
+                'name' => 'User Roles',
+                'path' => '/user-role',
+                'category' => 'User Management',
+                'order' => 32,
+                'index_path' => '',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // Dashboard
+            [
+                'name' => 'Dashboard',
+                'path' => '/dashboard',
+                'category' => 'Dashboard',
+                'order' => 90,
+                'index_path' => '',
+                'created_date' => '2016-11-25 00:00:00'
+            ],
+            
+            // Permission Management
+            [
+                'name' => 'Permission Management',
+                'path' => '/permission-management',
+                'category' => 'Permission Management',
+                'order' => 90,
+                'index_path' => '',
+                'created_date' => '2025-10-08 00:00:00'
+            ],
+        ];
+
+        // Create modules
+        foreach ($modules as $moduleData) {
+            $category = $categoryByName[$moduleData['category']];
+            
+            Module::firstOrCreate(
+                ['modulename' => $moduleData['name']],
+                [
+                    'modulecategoryid' => $category->id,
+                    'statid' => 1,
+                    'modulepath' => $moduleData['path'],
+                    'moduleorderno' => $moduleData['order'],
+                    'datecreated' => $moduleData['created_date'],
+                    'createdby_userid' => 1,
+                    'modulepath_index' => $moduleData['index_path'],
+                    'modulepath_module' => '',
+                    'secondlevel' => 0,
+                    'firstlevel' => 0,
+                    'usergroupmasterid' => 0,
+                ]
+            );
+        }
+    }
+}

@@ -19,6 +19,13 @@ export default function Edit({ role, permissions, modules, moduleCategories }) {
         permissions: role.permissions?.map(p => p.id) || [],
     });
 
+    // Debug logging
+    console.log('Edit - Permissions count:', permissions?.length || 0);
+    console.log('Edit - Modules count:', modules?.length || 0);
+    console.log('Edit - Categories count:', moduleCategories?.length || 0);
+    console.log('Edit - Role permissions count:', role.permissions?.length || 0);
+    console.log('Edit - Sample permission:', permissions?.[0]);
+
     const [selectedModuleCategory, setSelectedModuleCategory] = useState('all');
     const [expandedCategories, setExpandedCategories] = useState({});
 
@@ -37,7 +44,7 @@ export default function Edit({ role, permissions, modules, moduleCategories }) {
 
     const handleSelectAll = (moduleCategoryId, checked) => {
         const categoryPermissions = permissions.filter(permission => 
-            permission.module.modulecategoryid === moduleCategoryId
+            permission.module && permission.module.modulecategoryid === moduleCategoryId
         );
         
         if (checked) {
@@ -59,10 +66,19 @@ export default function Edit({ role, permissions, modules, moduleCategories }) {
     };
 
     const filteredPermissions = selectedModuleCategory === 'all' 
-        ? permissions 
-        : permissions.filter(permission => permission.module.modulecategoryid === parseInt(selectedModuleCategory));
+        ? permissions.filter(permission => permission.module && permission.module.modulecategoryid)
+        : permissions.filter(permission => 
+            permission.module && 
+            permission.module.modulecategoryid === parseInt(selectedModuleCategory)
+        );
 
     const groupedPermissions = filteredPermissions.reduce((acc, permission) => {
+        // Skip permissions without valid module data
+        if (!permission.module || !permission.module.modulecategoryid) {
+            console.warn('Permission without valid module data:', permission);
+            return acc;
+        }
+        
         const categoryId = permission.module.modulecategoryid;
         if (!acc[categoryId]) {
             acc[categoryId] = {

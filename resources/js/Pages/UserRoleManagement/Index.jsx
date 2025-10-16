@@ -3,39 +3,95 @@ import { Head, Link, router } from '@inertiajs/react';
 import Layout from '@/Layouts/Layout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { MoreHorizontal, Plus, Search, UserPlus, Edit, Trash2 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { MoreHorizontal, Plus, Edit, Trash2, Users } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import PermissionGuard from '@/Components/PermissionGuard';
+import Pagination from '@/Components/Pagination';
+import SearchAndFilters from '@/Components/SearchAndFilters';
 
-export default function Index({ users, roles, companies }) {
+export default function Index({ users, usersPagination, roles, companies, filters }) {
     const { theme } = useTheme();
-    const [searchTerm, setSearchTerm] = useState('');
-    const [filterCompany, setFilterCompany] = useState('all');
-    const [filterRole, setFilterRole] = useState('all');
-
-    const filteredUsers = users.filter(user => {
-        const matchesSearch = user.user_firstname.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            user.user_lastname.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            user.emailadd.toLowerCase().includes(searchTerm.toLowerCase());
-        
-        const matchesCompany = filterCompany === 'all' || user.companyid === parseInt(filterCompany);
-        
-        const matchesRole = filterRole === 'all' || 
-                           user.roles?.some(role => role.id === parseInt(filterRole));
-        
-        return matchesSearch && matchesCompany && matchesRole;
-    });
+    const [selectedUsers, setSelectedUsers] = useState([]);
 
     const handleRemoveRoles = (user) => {
         if (confirm(`Are you sure you want to remove all roles from "${user.user_firstname} ${user.user_lastname}"?`)) {
             router.delete(route('user-role.destroy', user.id));
         }
     };
+
+    const handleUserSelection = (userId, checked) => {
+        if (checked) {
+            setSelectedUsers([...selectedUsers, userId]);
+        } else {
+            setSelectedUsers(selectedUsers.filter(id => id !== userId));
+        }
+    };
+
+    const handleSelectAllUsers = (checked) => {
+        if (checked) {
+            setSelectedUsers(users.map(user => user.id));
+        } else {
+            setSelectedUsers([]);
+        }
+    };
+
+    const handleBulkRoleAssignment = () => {
+        if (selectedUsers.length === 0) return;
+        
+        // Store selected users in session storage to pass to the assign page
+        sessionStorage.setItem('selectedUsers', JSON.stringify(selectedUsers));
+        router.visit(route('user-role.create'));
+    };
+
+    const handleBulkRemoveRoles = () => {
+        if (selectedUsers.length === 0) return;
+        
+        const userNames = users
+            .filter(user => selectedUsers.includes(user.id))
+            .map(user => `${user.user_firstname} ${user.user_lastname}`)
+            .join(', ');
+            
+        if (confirm(`Are you sure you want to remove all roles from these users: ${userNames}?`)) {
+            // Process each user individually
+            selectedUsers.forEach(userId => {
+                router.delete(route('user-role.destroy', userId), {
+                    onFinish: () => {
+                        // Clear selection after all operations complete
+                        if (userId === selectedUsers[selectedUsers.length - 1]) {
+                            setSelectedUsers([]);
+                        }
+                    }
+                });
+            });
+        }
+    };
+
+    const additionalFilters = [
+        {
+            key: 'company',
+            label: 'Companies',
+            defaultValue: 'all',
+            defaultLabel: 'All Companies',
+            options: companies.map(company => ({
+                value: company.id,
+                label: company.clientname
+            }))
+        },
+        {
+            key: 'role',
+            label: 'Roles',
+            defaultValue: 'all',
+            defaultLabel: 'All Roles',
+            options: roles.map(role => ({
+                value: role.id,
+                label: role.rolename
+            }))
+        }
+    ];
 
     return (
         <Layout>
@@ -50,14 +106,32 @@ export default function Index({ users, roles, companies }) {
                             Assign and manage roles for users
                         </p>
                     </div>
-                    <PermissionGuard permissions={['user-role-create','user-roles-create','user_roles.create','User Roles - Create']}>
-                        <Link href={route('user-role.create')}>
-                            <Button>
-                                <Plus className="mr-2 h-4 w-4" />
-                                Assign Roles
-                            </Button>
-                        </Link>
-                    </PermissionGuard>
+                    <div className="flex gap-2">
+                        {selectedUsers.length > 0 && (
+                            <>
+                                <PermissionGuard permissions={['user-role-create','user-roles-create','user_roles.create','User Roles - Create']}>
+                                    <Button onClick={handleBulkRoleAssignment} variant="default">
+                                        <Users className="mr-2 h-4 w-4" />
+                                        Assign Roles to {selectedUsers.length} User{selectedUsers.length !== 1 ? 's' : ''}
+                                    </Button>
+                                </PermissionGuard>
+                                <PermissionGuard permissions={['user-role-delete','user-roles-delete','user_roles.delete','User Roles - Delete']}>
+                                    <Button onClick={handleBulkRemoveRoles} variant="destructive">
+                                        <Trash2 className="mr-2 h-4 w-4" />
+                                        Remove All Roles
+                                    </Button>
+                                </PermissionGuard>
+                            </>
+                        )}
+                        <PermissionGuard permissions={['user-role-create','user-roles-create','user_roles.create','User Roles - Create']}>
+                            <Link href={route('user-role.create')}>
+                                <Button>
+                                    <Plus className="mr-2 h-4 w-4" />
+                                    Assign Roles
+                                </Button>
+                            </Link>
+                        </PermissionGuard>
+                    </div>
                 </div>
 
                 {/* Filters */}
@@ -66,66 +140,42 @@ export default function Index({ users, roles, companies }) {
                         <CardTitle>Filters</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                            <div>
-                                <div className="relative">
-                                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                                    <Input
-                                        placeholder="Search users..."
-                                        value={searchTerm}
-                                        onChange={(e) => setSearchTerm(e.target.value)}
-                                        className="pl-10"
-                                    />
-                                </div>
-                            </div>
-                            <select
-                                value={filterCompany}
-                                onChange={(e) => setFilterCompany(e.target.value)}
-                                className={`px-3 py-2 border rounded-md focus:outline-none focus:ring-2 transition-colors ${
-                                    theme === 'dark'
-                                        ? 'border-slate-600 bg-slate-800 text-slate-200 focus:ring-blue-400'
-                                        : 'border-gray-300 bg-white text-gray-900 focus:ring-blue-500'
-                                }`}
-                            >
-                                <option value="all">All Companies</option>
-                                {companies.map(company => (
-                                    <option key={company.id} value={company.id}>
-                                        {company.clientname}
-                                    </option>
-                                ))}
-                            </select>
-                            <select
-                                value={filterRole}
-                                onChange={(e) => setFilterRole(e.target.value)}
-                                className={`px-3 py-2 border rounded-md focus:outline-none focus:ring-2 transition-colors ${
-                                    theme === 'dark'
-                                        ? 'border-slate-600 bg-slate-800 text-slate-200 focus:ring-blue-400'
-                                        : 'border-gray-300 bg-white text-gray-900 focus:ring-blue-500'
-                                }`}
-                            >
-                                <option value="all">All Roles</option>
-                                {roles.map(role => (
-                                    <option key={role.id} value={role.id}>
-                                        {role.rolename}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <SearchAndFilters
+                            routeName="user-role.index"
+                            filters={filters}
+                            searchPlaceholder="Search users..."
+                            additionalFilters={additionalFilters}
+                        />
                     </CardContent>
                 </Card>
 
                 {/* Users Table */}
                 <Card>
                     <CardHeader>
-                        <CardTitle>Users ({filteredUsers.length})</CardTitle>
-                        <CardDescription>
-                            Manage role assignments for users
-                        </CardDescription>
+                        <div className="flex justify-between items-center">
+                            <div>
+                                <CardTitle>
+                                    Users ({usersPagination?.total || users.length})
+                                </CardTitle>
+                                <CardDescription>
+                                    Showing {usersPagination?.from || 1} to {usersPagination?.to || users.length} of {usersPagination?.total || users.length} users
+                                </CardDescription>
+                            </div>
+                            <div className="text-sm text-muted-foreground">
+                                Page {usersPagination?.current_page || 1} of {usersPagination?.last_page || 1}
+                            </div>
+                        </div>
                     </CardHeader>
                     <CardContent>
                         <Table>
                             <TableHeader>
                                 <TableRow>
+                                    <TableHead className="w-12">
+                                        <Checkbox
+                                            checked={users.length > 0 && selectedUsers.length === users.length}
+                                            onCheckedChange={handleSelectAllUsers}
+                                        />
+                                    </TableHead>
                                     <TableHead>Name</TableHead>
                                     <TableHead>Username</TableHead>
                                     <TableHead>Email</TableHead>
@@ -136,8 +186,14 @@ export default function Index({ users, roles, companies }) {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {filteredUsers.map((user) => (
+                                {users.map((user) => (
                                     <TableRow key={user.id}>
+                                        <TableCell>
+                                            <Checkbox
+                                                checked={selectedUsers.includes(user.id)}
+                                                onCheckedChange={(checked) => handleUserSelection(user.id, checked)}
+                                            />
+                                        </TableCell>
                                         <TableCell className="font-medium">
                                             {user.user_firstname} {user.user_lastname}
                                         </TableCell>
@@ -200,6 +256,14 @@ export default function Index({ users, roles, companies }) {
                                 ))}
                             </TableBody>
                         </Table>
+                        
+                        {/* Pagination Controls */}
+                        <Pagination
+                            pagination={usersPagination}
+                            routeName="user-role.index"
+                            filters={filters}
+                            className="mt-6"
+                        />
                     </CardContent>
                 </Card>
             </div>

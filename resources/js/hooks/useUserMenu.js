@@ -15,24 +15,20 @@ export function useUserMenu() {
     try {
       setLoading(true);
       
-      // Check localStorage first for cached menu data
-      const cachedMenu = localStorage.getItem('user_menu_data');
-      const cacheTimestamp = localStorage.getItem('user_menu_timestamp');
-      const now = Date.now();
-      const cacheExpiry = 5 * 60 * 1000; // 5 minutes in milliseconds
+      // Clear any existing cache to ensure fresh data after migrations/seeders
+      localStorage.removeItem('user_menu_data');
+      localStorage.removeItem('user_menu_timestamp');
       
-      if (cachedMenu && cacheTimestamp && (now - parseInt(cacheTimestamp)) < cacheExpiry) {
-        // Use cached data
-        setMenuData(JSON.parse(cachedMenu));
-        setLoading(false);
-        return;
-      }
+      console.log('Fetching fresh menu data from API...');
       
       // Fetch fresh data from API
       const response = await axios.get('/api/user-menu');
       const freshMenuData = response.data;
       
+      console.log('Menu data received:', freshMenuData);
+      
       // Cache the fresh data
+      const now = Date.now();
       localStorage.setItem('user_menu_data', JSON.stringify(freshMenuData));
       localStorage.setItem('user_menu_timestamp', now.toString());
       
@@ -45,9 +41,11 @@ export function useUserMenu() {
       // Try to use cached data even if expired
       const cachedMenu = localStorage.getItem('user_menu_data');
       if (cachedMenu) {
+        console.log('Using cached menu data as fallback');
         setMenuData(JSON.parse(cachedMenu));
       } else {
         // Fallback to static menu if no cache and API fails
+        console.log('No cached data available, using empty menu');
         setMenuData({
           static_items: [],
           dynamic_items: {},

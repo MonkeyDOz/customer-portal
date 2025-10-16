@@ -13,9 +13,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Seed page/module permissions and role links
+        // Seed modules first, then permissions, then role permissions, then user roles
         $this->call([
+            ModuleSeeder::class,
             PagePermissionSeeder::class,
+            SysRolePermissionSeeder::class,
+            UserRoleSeeder::class,
         ]);
     }
 }

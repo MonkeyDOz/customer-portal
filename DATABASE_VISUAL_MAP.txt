@@ -1,0 +1,153 @@
+DATABASE VISUAL MAP - ROLE MANAGEMENT SYSTEM
+============================================
+
+┌─────────────────────────────────────────────────────────────────────────────────┐
+│                           ROLE MANAGEMENT DATABASE MAP                          │
+└─────────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│ sys_usertb      │    │ sys_clienttb    │    │ sys_userleveltb │
+│ (Users)         │    │ (Companies)     │    │ (User Levels)   │
+├─────────────────┤    ├─────────────────┤    ├─────────────────┤
+│ id (PK)         │    │ id (PK)         │    │ id (PK)         │
+│ user_firstname  │    │ company_name    │    │ level_name      │
+│ user_lastname   │    │ company_code    │    │ level_order     │
+│ username        │    │ status          │    │ status          │
+│ password        │    │ datecreated     │    │ datecreated     │
+│ emailadd        │    │ createdbyid    │    │ createdbyid     │
+│ user_statusid   │    └─────────────────┘    └─────────────────┘
+│ user_levelid ───┼───────────────────────────────────────────────┘
+│ user_groupid ───┼───────────────────────────────────────────────┘
+│ companyid ──────┼───────────────────────────────────────────────┘
+│ sessiontokencode│
+│ datecreated     │
+│ createdbyid     │
+└─────────────────┘
+         │
+         │
+         │ sys_userroletb (Junction Table)
+         │ ├─ userid (FK to sys_usertb)
+         │ ├─ roleid (FK to sys_rolestb)
+         │ ├─ datecreated
+         │ └─ createdby_userid
+         │
+         │
+         ▼
+┌─────────────────┐    ┌─────────────────┐
+│ sys_rolestb     │    │ sys_usergrouptb │
+│ (Roles)         │    │ (User Groups)   │
+├─────────────────┤    ├─────────────────┤
+│ id (PK)         │    │ id (PK)         │
+│ rolename        │    │ group_name      │
+│ roledescription │    │ group_code      │
+│ statid          │    │ status          │
+│ datecreated     │    │ datecreated     │
+│ createdby_userid│    │ createdbyid     │
+└─────────────────┘    └─────────────────┘
+         │
+         │ sys_rolepermissiontb (Junction Table)
+         │ ├─ roleid (FK to sys_rolestb)
+         │ ├─ permissionid (FK to sys_permissiontb)
+         │ ├─ datecreated
+         │ └─ createdby_userid
+         │
+         │
+         ▼
+┌─────────────────┐
+│ sys_permissiontb│
+│ (Permissions)   │
+├─────────────────┤
+│ id (PK)         │
+│ permissionname  │
+│ permissiondesc  │
+│ moduleid ───────┼──┐
+│ statid          │  │
+│ datecreated     │  │
+│ createdby_userid│  │
+└─────────────────┘  │
+                      │
+                      ▼
+┌─────────────────┐    ┌─────────────────┐
+│ sys_moduletb    │    │ sys_modulecategorytb│
+│ (Modules)       │    │ (Module Categories)│
+├─────────────────┤    ├─────────────────┤
+│ id (PK)         │    │ id (PK)         │
+│ modulecategoryid┼────┤ modulecategory  │
+│ modulename      │    │ statid          │
+│ modulepath      │    │ modulecategoryorderno│
+│ moduleorderno   │    │ modulecategorylogo│
+│ statid          │    │ datecreated     │
+│ datecreated     │    │ createdby_userid│
+│ createdby_userid│    └─────────────────┘
+└─────────────────┘
+
+RELATIONSHIP FLOW:
+==================
+
+sys_modulecategorytb (1) ──→ (N) sys_moduletb
+    │
+    └─── (N) sys_permissiontb
+            │
+            └─── (N) sys_rolepermissiontb (N) ──→ (1) sys_rolestb
+                                                      │
+                                                      └─── (N) sys_userroletb (N) ──→ (1) sys_usertb
+                                                                                           │
+                                                                                           ├─── (N) sys_clienttb
+                                                                                           ├─── (N) sys_userleveltb
+                                                                                           └─── (N) sys_usergrouptb
+
+PERMISSION ASSIGNMENT FLOW:
+===========================
+
+1. Categories (sys_modulecategorytb)
+   └─── 2. Modules (sys_moduletb)
+           └─── 3. Permissions (sys_permissiontb)
+                   └─── 4. Roles (sys_rolestb)
+                           └─── 5. Users (sys_usertb)
+
+EXAMPLE DATA FLOW:
+==================
+
+Financial Management Category
+├─── Financial Requests Module
+│    ├─── create-financial-request permission
+│    ├─── edit-financial-request permission
+│    └─── delete-financial-request permission
+└─── Financial Reports Module
+     ├─── view-financial-reports permission
+     └─── export-financial-reports permission
+
+Administrator Role
+├─── create-financial-request permission
+├─── edit-financial-request permission
+├─── delete-financial-request permission
+├─── view-financial-reports permission
+└─── export-financial-reports permission
+
+John Doe (User)
+└─── Administrator Role
+     └─── All Financial Management permissions
+
+KEY FEATURES:
+=============
+
+✓ Many-to-Many Relationships
+  - Users ↔ Roles (via sys_userroletb)
+  - Roles ↔ Permissions (via sys_rolepermissiontb)
+
+✓ Hierarchical Organization
+  - Categories → Modules → Permissions → Roles → Users
+
+✓ Audit Trail
+  - All assignments include datecreated and createdby_userid
+  - Status tracking with statid fields
+
+✓ Performance Optimizations
+  - Unique constraints prevent duplicate assignments
+  - Indexes on foreign keys for faster lookups
+  - Caching implemented in models
+
+✓ Security Features
+  - Role-based access control (RBAC)
+  - Flexible permission naming
+  - Hierarchical permission system

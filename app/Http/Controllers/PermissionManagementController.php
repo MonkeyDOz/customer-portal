@@ -5,24 +5,72 @@ namespace App\Http\Controllers;
 use App\Models\Permission;
 use App\Models\Module;
 use App\Models\ModuleCategory;
+use App\Services\RolePermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class PermissionManagementController extends Controller
 {
+    protected $rolePermissionService;
+
+    public function __construct(RolePermissionService $rolePermissionService)
+    {
+        $this->rolePermissionService = $rolePermissionService;
+    }
+
     /**
      * Display the permission management page.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $permissions = Permission::with('module.moduleCategory')->get();
-        $modules = Module::with('moduleCategory')->get();
-        $moduleCategories = ModuleCategory::all();
+        $perPage = $request->get('per_page', 15);
+        $search = $request->get('search', '');
+        $statusFilter = $request->get('status', 'all');
+        $moduleFilter = $request->get('module', 'all');
+        
+        // Build query with filters
+        $query = Permission::with('module.moduleCategory');
+        
+        // Apply search filter
+        if (!empty($search)) {
+            $query->where(function($q) use ($search) {
+                $q->where('permissionname', 'like', "%{$search}%")
+                  ->orWhere('permissiondescription', 'like', "%{$search}%")
+                  ->orWhereHas('module', function($subQ) use ($search) {
+                      $subQ->where('modulename', 'like', "%{$search}%");
+                  });
+            });
+        }
+        
+        // Apply status filter
+        if ($statusFilter !== 'all') {
+            $statId = $statusFilter === 'active' ? 1 : 0;
+            $query->where('statid', $statId);
+        }
+        
+        // Apply module filter
+        if ($moduleFilter !== 'all') {
+            $query->where('moduleid', $moduleFilter);
+        }
+        
+        // Get paginated results
+        $permissionsPaginated = $query->paginate($perPage);
+        
+        // Use optimized service methods with caching
+        $modules = $this->rolePermissionService->getAllModules();
+        $moduleCategories = $this->rolePermissionService->getAllModuleCategories();
 
         return inertia('PermissionManagement/Index', [
-            'permissions' => $permissions,
+            'permissions' => $permissionsPaginated->items(),
+            'permissionsPagination' => $permissionsPaginated,
             'modules' => $modules,
             'moduleCategories' => $moduleCategories,
+            'filters' => [
+                'search' => $search,
+                'status' => $statusFilter,
+                'module' => $moduleFilter,
+                'per_page' => $perPage
+            ]
         ]);
     }
 
@@ -31,8 +79,9 @@ class PermissionManagementController extends Controller
      */
     public function create()
     {
-        $modules = Module::with('moduleCategory')->get();
-        $moduleCategories = ModuleCategory::all();
+        // Use optimized service methods with caching
+        $modules = $this->rolePermissionService->getAllModules();
+        $moduleCategories = $this->rolePermissionService->getAllModuleCategories();
 
         return inertia('PermissionManagement/Create', [
             'modules' => $modules,
@@ -60,6 +109,9 @@ class PermissionManagementController extends Controller
             'createdby_userid' => auth()->id(),
         ]);
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('permissions');
+
         return redirect()->route('permission-management.index')
             ->with('success', 'Permission created successfully.');
     }
@@ -69,8 +121,9 @@ class PermissionManagementController extends Controller
      */
     public function edit(Permission $permission)
     {
-        $modules = Module::with('moduleCategory')->get();
-        $moduleCategories = ModuleCategory::all();
+        // Use optimized service methods with caching
+        $modules = $this->rolePermissionService->getAllModules();
+        $moduleCategories = $this->rolePermissionService->getAllModuleCategories();
 
         return inertia('PermissionManagement/Edit', [
             'permission' => $permission,
@@ -101,8 +154,23 @@ class PermissionManagementController extends Controller
             'moduleid' => $request->moduleid,
         ]);
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('permissions');
+
         return redirect()->route('permission-management.index')
             ->with('success', 'Permission updated successfully.');
+    }
+
+    /**
+     * Display the specified permission.
+     */
+    public function show(Permission $permission)
+    {
+        $permission = $this->rolePermissionService->getPermissionWithRoles($permission->id);
+        
+        return inertia('PermissionManagement/Show', [
+            'permission' => $permission,
+        ]);
     }
 
     /**
@@ -118,6 +186,9 @@ class PermissionManagementController extends Controller
 
         $permission->delete();
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('permissions');
+
         return redirect()->route('permission-management.index')
             ->with('success', 'Permission deleted successfully.');
     }
@@ -129,6 +200,9 @@ class PermissionManagementController extends Controller
     {
         $permission->update(['statid' => 1]);
 
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('permissions');
+
         return redirect()->route('permission-management.index')
             ->with('success', 'Permission activated successfully.');
     }
@@ -139,6 +213,9 @@ class PermissionManagementController extends Controller
     public function deactivate(Permission $permission)
     {
         $permission->update(['statid' => 0]);
+
+        // Clear relevant caches
+        $this->rolePermissionService->clearCaches('permissions');
 
         return redirect()->route('permission-management.index')
             ->with('success', 'Permission deactivated successfully.');
