@@ -1,5 +1,5 @@
 import Layout from '@/Layouts/Layout'
-import { Button } from "@/components/ui/button"
+import { Button } from "@/Components/ui/button"
 import { 
   ArrowLeft, 
   Printer, 

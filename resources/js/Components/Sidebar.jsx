@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react'
-import { Separator } from "@/components/ui/separator"
-import { Button } from "@/components/ui/button"
+import { Separator } from "@/Components/ui/separator"
+import { Button } from "@/Components/ui/button"
 import PermissionGuard from '@/Components/PermissionGuard'
 import { 
   LayoutDashboard, 

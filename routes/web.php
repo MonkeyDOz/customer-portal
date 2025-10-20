@@ -6,6 +6,9 @@ use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\DropdownController;
 use App\Http\Controllers\FinancialRequestController;
 use App\Http\Controllers\MenuController;
+// ADD MISSING CONTROLLER IMPORTS
+use App\Http\Controllers\CustomerDocumentController;
+use App\Http\Controllers\GeneralInfoController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -19,16 +22,63 @@ Route::get('/', function () {
     ]);
 });
 
-// API routes for dropdown data
-Route::get('/api/companies', [DropdownController::class, 'companies']);
-Route::get('/api/departments', [DropdownController::class, 'departments']);
-Route::get('/api/departments/by-company', [DropdownController::class, 'departmentsByCompany']);
-Route::get('/api/categories', [DropdownController::class, 'categories']);
-Route::get('/api/dropdowns', [DropdownController::class, 'all']);
+
+// API routes for dropdown data - ADD AUTHENTICATION AND PERMISSIONS
+Route::middleware(['auth'])->group(function () {
+    Route::get('/api/companies', [DropdownController::class, 'companies'])->middleware('permission:dropdowns.view');
+    Route::get('/api/divisions', [DropdownController::class, 'divisions'])->middleware('permission:dropdowns.view');
+    Route::get('/api/customer-groups', [DropdownController::class, 'customerGroups'])->middleware('permission:dropdowns.view');
+    Route::get('/api/sales-offices', [DropdownController::class, 'salesOffices'])->middleware('permission:dropdowns.view');
+    Route::get('/api/sales-groups', [DropdownController::class, 'salesGroups'])->middleware('permission:dropdowns.view');
+    Route::get('/api/departments', [DropdownController::class, 'departments'])->middleware('permission:dropdowns.view');
+    Route::get('/api/departments/by-company', [DropdownController::class, 'departmentsByCompany'])->middleware('permission:dropdowns.view');
+    Route::get('/api/categories', [DropdownController::class, 'categories'])->middleware('permission:dropdowns.view');
+    Route::get('/api/customer-types', [DropdownController::class, 'customerTypes'])->middleware('permission:dropdowns.view');
+    Route::get('/api/mode-of-payments', [DropdownController::class, 'modeOfPayments'])->middleware('permission:dropdowns.view');
+    Route::get('/api/requested-payment-terms', [DropdownController::class, 'requestedPaymentTerms'])->middleware('permission:dropdowns.view');
+    Route::get('/api/requested-credit-lines', [DropdownController::class, 'requestedCreditLines'])->middleware('permission:dropdowns.view');
+    Route::get('/api/price-groups', [DropdownController::class, 'priceGroups'])->middleware('permission:dropdowns.view');
+    Route::get('/api/sales-agents', [DropdownController::class, 'salesAgents'])->middleware('permission:dropdowns.view');
+    Route::get('/api/distribution-channels', [DropdownController::class, 'distributionChannels'])->middleware('permission:dropdowns.view');
+    Route::get('/api/customer-statuses', [DropdownController::class, 'customerStatuses'])->middleware('permission:dropdowns.view');
+    Route::get('/api/general-infos', [DropdownController::class, 'generalInfos'])->middleware('permission:dropdowns.view');
+    Route::get('/api/dropdowns', [DropdownController::class, 'all'])->middleware('permission:dropdowns.view');
+});
+
+// ROUTES FOR DOCUMENTS - ADD AUTHENTICATION AND PERMISSIONS
+Route::middleware(['auth'])->group(function () {
+    Route::post('/api/customer-documents/upload', [CustomerDocumentController::class, 'store'])
+        ->middleware('permission:customer-documents.create')
+        ->name('customer-documents.upload');
+    Route::get('/api/customer-documents/{id}/view', [CustomerDocumentController::class, 'view'])
+        ->middleware('permission:customer-documents.view')
+        ->name('customer-documents.view');
+    Route::get('/api/customer-documents/{id}/download', [CustomerDocumentController::class, 'download'])
+        ->middleware('permission:customer-documents.download')
+        ->name('customer-documents.download');
+    Route::get('/api/customer-documents/by-doc', [CustomerDocumentController::class, 'listByDocId'])
+        ->middleware('permission:customer-documents.view')
+        ->name('customer-documents.by-doc');
+    Route::get('/api/customer-documents/find', [CustomerDocumentController::class, 'findByDocAndType'])
+        ->middleware('permission:customer-documents.view')
+        ->name('customer-documents.find');
+});
+
+// General Info API routes - ADD AUTHENTICATION AND PERMISSIONS
+Route::middleware(['auth'])->prefix('api/general-info')->group(function () {
+    Route::get('/', [GeneralInfoController::class, 'index'])->middleware('permission:general-info.view')->name('general-info.index');
+    Route::post('/', [GeneralInfoController::class, 'store'])->middleware('permission:general-info.create')->name('general-info.store');
+    Route::get('/search', [GeneralInfoController::class, 'search'])->middleware('permission:general-info.view')->name('general-info.search');
+    Route::get('/doc/{docId}', [GeneralInfoController::class, 'getByDocId'])->middleware('permission:general-info.view')->name('general-info.by-doc-id');
+    Route::get('/tin/{tin}', [GeneralInfoController::class, 'getByTin'])->middleware('permission:general-info.view')->name('general-info.by-tin');
+    Route::get('/{generalInfo}', [GeneralInfoController::class, 'show'])->middleware('permission:general-info.view')->name('general-info.show');
+    Route::put('/{generalInfo}', [GeneralInfoController::class, 'update'])->middleware('permission:general-info.edit')->name('general-info.update');
+    Route::delete('/{generalInfo}', [GeneralInfoController::class, 'destroy'])->middleware('permission:general-info.delete')->name('general-info.destroy');
+});
 
 // API routes for menu data
 Route::middleware(['auth'])->group(function () {
-    Route::get('/api/user-menu', [MenuController::class, 'getUserMenu']);
+    Route::get('/api/user-menu', [MenuController::class, 'getUserMenu'])->middleware('permission:menu.view');
 });
 
 // Temporary route for testing - remove auth requirement
@@ -47,20 +97,18 @@ Route::middleware(['auth'])->group(function () {
         return Inertia::render('Customers/New');
     })->middleware('permission:customers.create')->name('customers.new');
 
-        Route::get('/disbursements', [FinancialRequestController::class, 'index'])->middleware('permission:disbursement.view')->name('disbursements');
-        Route::get('/disbursements/new', function () {
-            return Inertia::render('Disbursement/New');
-        })->middleware('permission:disbursement.create')->name('disbursements.new');
-        Route::post('/disbursements', [FinancialRequestController::class, 'store'])->middleware('permission:disbursement.create')->name('disbursements.store');
-        Route::get('/disbursements/view/{token}', [FinancialRequestController::class, 'showByToken'])->middleware('permission:disbursement.view')->name('disbursements.show.token');
-        Route::get('/disbursements/edit/{token}', [FinancialRequestController::class, 'editByToken'])->middleware('permission:disbursement.edit')->name('disbursements.edit.token');
-        Route::put('/disbursements/update/{token}', [FinancialRequestController::class, 'updateByToken'])->middleware('permission:disbursement.edit')->name('disbursements.update.token');
-    
-        // Financial Request Print/Download API routes
-        Route::get('/api/financial-requests/print', [FinancialRequestController::class, 'print'])->middleware('permission:disbursement.view')->name('financial-requests.print');
-        Route::get('/api/financial-requests/download', [FinancialRequestController::class, 'download'])->middleware('permission:disbursement.view')->name('financial-requests.download');
-    });
-    
+    Route::get('/disbursements', [FinancialRequestController::class, 'index'])->middleware('permission:disbursement.view')->name('disbursements');
+    Route::get('/disbursements/new', function () {
+        return Inertia::render('Disbursement/New');
+    })->middleware('permission:disbursement.create')->name('disbursements.new');
+    Route::post('/disbursements', [FinancialRequestController::class, 'store'])->middleware('permission:disbursement.create')->name('disbursements.store');
+    Route::get('/disbursements/view/{token}', [FinancialRequestController::class, 'showByToken'])->middleware('permission:disbursement.view')->name('disbursements.show.token');
+    Route::get('/disbursements/edit/{token}', [FinancialRequestController::class, 'editByToken'])->middleware('permission:disbursement.edit')->name('disbursements.edit.token');
+    Route::put('/disbursements/update/{token}', [FinancialRequestController::class, 'updateByToken'])->middleware('permission:disbursement.edit')->name('disbursements.update.token');
+
+    // Financial Request Print/Download API routes
+    Route::get('/api/financial-requests/print', [FinancialRequestController::class, 'print'])->middleware('permission:disbursement.view')->name('financial-requests.print');
+    Route::get('/api/financial-requests/download', [FinancialRequestController::class, 'download'])->middleware('permission:disbursement.view')->name('financial-requests.download');
     
     Route::get('/settings', function () {
         return Inertia::render('Settings');
@@ -81,22 +129,21 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/users/{user}/deactivate', [UserManagementController::class, 'deactivate'])->middleware('permission:user-management-edit,user.management.edit,user_management.edit,User Management - Edit')->name('users.deactivate');
     Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->middleware('permission:user-management-delete,user.management.delete,user_management.delete,User Management - Delete')->name('users.destroy');
 
-Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-// SysUser API routes
-Route::prefix('api/sys-users')->group(function () {
-    Route::get('/', [SysUserController::class, 'index'])->name('sys-users.index');
-    Route::post('/', [SysUserController::class, 'store'])->name('sys-users.store');
-    Route::get('/search', [SysUserController::class, 'search'])->name('sys-users.search');
-    Route::get('/company/{companyId}', [SysUserController::class, 'byCompany'])->name('sys-users.by-company');
-    Route::get('/status/{status}', [SysUserController::class, 'byStatus'])->name('sys-users.by-status');
-    Route::get('/{sysUser}', [SysUserController::class, 'show'])->name('sys-users.show');
-    Route::put('/{sysUser}', [SysUserController::class, 'update'])->name('sys-users.update');
-    Route::delete('/{sysUser}', [SysUserController::class, 'destroy'])->name('sys-users.destroy');
+// SysUser API routes - ADD AUTHENTICATION AND PERMISSIONS
+Route::middleware(['auth'])->prefix('api/sys-users')->group(function () {
+    Route::get('/', [SysUserController::class, 'index'])->middleware('permission:sys-users.view')->name('sys-users.index');
+    Route::post('/', [SysUserController::class, 'store'])->middleware('permission:sys-users.create')->name('sys-users.store');
+    Route::get('/search', [SysUserController::class, 'search'])->middleware('permission:sys-users.view')->name('sys-users.search');
+    Route::get('/company/{companyId}', [SysUserController::class, 'byCompany'])->middleware('permission:sys-users.view')->name('sys-users.by-company');
+    Route::get('/status/{status}', [SysUserController::class, 'byStatus'])->middleware('permission:sys-users.view')->name('sys-users.by-status');
+    Route::get('/{sysUser}', [SysUserController::class, 'show'])->middleware('permission:sys-users.view')->name('sys-users.show');
+    Route::put('/{sysUser}', [SysUserController::class, 'update'])->middleware('permission:sys-users.edit')->name('sys-users.update');
+    Route::delete('/{sysUser}', [SysUserController::class, 'destroy'])->middleware('permission:sys-users.delete')->name('sys-users.destroy');
 });
 
 // Role Management routes

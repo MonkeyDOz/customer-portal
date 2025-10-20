@@ -1,6 +1,6 @@
 import Layout from '@/Layouts/Layout'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/Components/ui/card"
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/Components/ui/chart"
 import { 
   AreaChart, 
   Area, 

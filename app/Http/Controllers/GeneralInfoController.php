@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\GeneralInfo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Storage;
+
+class GeneralInfoController extends Controller
+{
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(\App\Http\Requests\GeneralInfoRequest $request)
+    {
+        try {
+            return DB::transaction(function () use ($request) {
+                $data = $request->validated();
+
+                // System fields
+                $data['doc_id'] = GeneralInfo::generateDocId();
+                $data['status_id'] = $data['status_id'] ?? 1;
+                $data['date_created'] = now();
+                $data['created_by'] = auth()->user()->display_name ?? 'System';
+
+                // Process uploaded documents if any
+                if ($request->has('uploaded_documents')) {
+                    $this->processUploadedDocuments($data, $request->input('uploaded_documents'));
+                }
+
+                $generalInfo = GeneralInfo::create($data);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'General info created successfully',
+                    'data' => $generalInfo
+                ], 201);
+            });
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to create general info',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Process already uploaded documents and link them to general info
+     * 
+     */
+    private function processUploadedDocuments(array &$data, array $uploadedDocuments)
+{
+    foreach ($uploadedDocuments as $document) {
+        if (isset($document['field']) && isset($document['id'])) {
+            DB::table('tbl_customer_documents')
+                ->where('id', $document['id'])
+                ->update([
+                    'doc_id' => $data['doc_id'],
+                    // removed: 'updated_at' => now(), // table does not have this column
+                ]);
+
+            $attachmentType = DB::table('tbl_attachment_type')
+                ->where('doc_ref_number', $document['attachment_type'])
+                ->first();
+
+            if ($attachmentType) {
+                $data[$attachmentType->doc_sub_name] = $document['id'];
+            }
+        }
+    }
+}
+
+public function update(\Illuminate\Http\Request $request, \App\Models\GeneralInfo $generalInfo)
+{
+    try {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $generalInfo) {
+            // Only accept fillable attributes
+            $fillable = (new \App\Models\GeneralInfo)->getFillable();
+            $data = $request->only($fillable);
+
+            // Ensure doc_id stays consistent with existing record
+            $data['doc_id'] = $generalInfo->doc_id;
+
+            // Optional normalization (keep it light; frontend already normalizes)
+            // - booleans
+            foreach (['trade_discount', 'trade_asset_request'] as $boolField) {
+                if (array_key_exists($boolField, $data)) {
+                    $v = $data[$boolField];
+                    $data[$boolField] = is_bool($v) ? $v : filter_var($v, FILTER_VALIDATE_BOOL);
+                }
+            }
+
+            // If the request included uploaded_documents (IDs after separate upload), attach them
+            if ($request->has('uploaded_documents') && is_array($request->input('uploaded_documents'))) {
+                $tmp = $data; // pass-by-ref requires an array var
+                $tmp['doc_id'] = $generalInfo->doc_id;
+                $this->processUploadedDocuments($tmp, $request->input('uploaded_documents'));
+                $data = array_merge($data, $tmp);
+            }
+
+            $generalInfo->fill($data);
+            $generalInfo->save();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'General info updated successfully',
+                'data' => $generalInfo->fresh(),
+            ]);
+        });
+    } catch (\Throwable $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to update general info',
+            'error' => $e->getMessage(),
+        ], 500);
+    }
+}
+}

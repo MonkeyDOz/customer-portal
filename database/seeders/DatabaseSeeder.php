@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             PagePermissionSeeder::class,
             SysRolePermissionSeeder::class,
             UserRoleSeeder::class,
+            GeneralInfoSeeder::class,
         ]);
     }
 }

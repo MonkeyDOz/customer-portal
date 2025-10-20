@@ -1,6 +1,6 @@
 import React from 'react';
 import { router } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/Components/ui/button';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export default function Pagination({ 

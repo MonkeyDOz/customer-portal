@@ -6,6 +6,19 @@ use Illuminate\Http\Request;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\Category;
+use App\Models\Division;
+use App\Models\CustomerGroup;
+use App\Models\SalesOffice;
+use App\Models\SalesGroup;
+use App\Models\PriceGroup;
+use App\Models\SalesAgent;
+use App\Models\CustomerType;
+use App\Models\ModeOfPayment;
+use App\Models\RequestedPaymentTerm;
+use App\Models\RequestedCreditLine;
+use App\Models\DistributionChannel;
+use App\Models\CustomerStatus;
+use App\Models\GeneralInfo;
 
 class DropdownController extends Controller
 {
@@ -21,6 +34,75 @@ class DropdownController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to fetch companies',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function divisions()
+    {
+        try {
+            $divisions = Division::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $divisions
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch divisions',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function customerGroups()
+    {
+        try {
+            $customerGroups = CustomerGroup::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $customerGroups
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch customer groups',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function salesOffices()
+    {
+        try {
+            $salesOffices = SalesOffice::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $salesOffices
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch sales offices',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function salesGroups(Request $request)
+    {
+        try {
+            $salesOfficeCode = $request->query('sales_office_code');
+            $salesGroups = SalesGroup::getForDropdown($salesOfficeCode);
+            return response()->json([
+                'success' => true,
+                'data' => $salesGroups
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch sales groups',
                 'error' => $e->getMessage()
             ], 500);
         }
@@ -56,6 +138,108 @@ class DropdownController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to fetch categories',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function customerTypes()
+    {
+        try {
+            $types = CustomerType::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $types
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch customer types',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function modeOfPayments()
+    {
+        try {
+            $mops = ModeOfPayment::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $mops
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch mode of payments',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function requestedPaymentTerms() // add this method
+    {
+        try {
+            $terms = RequestedPaymentTerm::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $terms
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch requested payment terms',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function requestedCreditLines()
+    {
+        try {
+            $lines = RequestedCreditLine::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $lines
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch requested credit lines',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function priceGroups()
+    {
+        try {
+            $priceGroups = PriceGroup::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $priceGroups
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch price groups',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function salesAgents()
+    {
+        try {
+            $agents = SalesAgent::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $agents
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch sales agents',
                 'error' => $e->getMessage()
             ], 500);
         }
@@ -99,8 +283,12 @@ class DropdownController extends Controller
         try {
             $data = [
                 'companies' => Company::getForDropdown(),
+                'divisions' => Division::getForDropdown(),
+                'customerGroups' => CustomerGroup::getForDropdown(),
+                'salesOffices' => SalesOffice::getForDropdown(),
                 'departments' => Department::getForDropdown(),
                 'categories' => Category::getForDropdown(),
+                'customerStatuses' => CustomerStatus::getForDropdown(), // Add this line
             ];
 
             return response()->json([
@@ -115,4 +303,73 @@ class DropdownController extends Controller
             ], 500);
         }
     }
+
+
+    // Add this method to the existing DropdownController class
+    public function generalInfos()
+    {
+        try {
+            $generalInfos = GeneralInfo::select('id', 'doc_id', 'company', 'invoice_name', 'tin')
+                ->orderBy('company')
+                ->get()
+                ->map(function ($generalInfo) {
+                    return [
+                        'id' => $generalInfo->id,
+                        'doc_id' => $generalInfo->doc_id,
+                        'company' => $generalInfo->company,
+                        'invoice_name' => $generalInfo->invoice_name,
+                        'tin' => $generalInfo->tin,
+                    ];
+                });
+            
+            return response()->json([
+                'success' => true,
+                'data' => $generalInfos
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch general info records',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+
+    // Add this method to the DropdownController class
+    public function distributionChannels()
+    {
+        try {
+            $channels = DistributionChannel::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $channels
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch distribution channels',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function customerStatuses()
+    {
+        try {
+            $statuses = CustomerStatus::getForDropdown();
+            return response()->json([
+                'success' => true,
+                'data' => $statuses
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch customer statuses',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+    
+
 }
