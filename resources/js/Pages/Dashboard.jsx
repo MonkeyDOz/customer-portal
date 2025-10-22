@@ -136,71 +136,78 @@ export default function Dashboard({ auth }) {
               </p>
             </CardContent>
           </Card>
-          <Card className={`border-0 shadow-lg text-white transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
-          }`}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-slate-300">Customers</CardTitle>
-              <div className={`h-10 w-10 rounded-lg flex items-center justify-center transition-colors duration-200 ${
-                theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
-              }`}>
-                <Users className="h-5 w-5 text-slate-200" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">+2,350</div>
-              <p className="text-xs text-slate-300 flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" />
-                +180.1% from last month
-              </p>
-            </CardContent>
-          </Card>
-          <Card className={`border-0 shadow-lg text-white transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
-          }`}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-slate-300">Orders</CardTitle>
-              <div className={`h-10 w-10 rounded-lg flex items-center justify-center transition-colors duration-200 ${
-                theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
-              }`}>
-                <ShoppingCart className="h-5 w-5 text-slate-200" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">+12,234</div>
-              <p className="text-xs text-slate-300 flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" />
-                +19% from last month
-              </p>
-            </CardContent>
-          </Card>
-          <Card className={`border-0 shadow-lg text-white transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
-          }`}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-slate-300">Active Now</CardTitle>
-              <div className={`h-10 w-10 rounded-lg flex items-center justify-center transition-colors duration-200 ${
-                theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
-              }`}>
-                <Activity className="h-5 w-5 text-slate-200" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">+573</div>
-              <p className="text-xs text-slate-300 flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" />
-                +201 since last hour
-              </p>
-            </CardContent>
-          </Card>
+          <div>
+            <Card className={`border-0 shadow-lg text-white transition-colors duration-200 ${
+              theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+            }`}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-slate-300">Customers</CardTitle>
+                <div className={`h-10 w-10 rounded-lg flex items-center justify-center transition-colors duration-200 ${
+                  theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
+                }`}>
+                  <Users className="h-5 w-5 text-slate-200" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">+2,350</div>
+                <p className="text-xs text-slate-300 flex items-center gap-1">
+                  <TrendingUp className="h-3 w-3" />
+                  +180.1% from last month
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+          <div>
+            <Card className={`border-0 shadow-lg text-white transition-colors duration-200 ${
+              theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+            }`}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-slate-300">Orders</CardTitle>
+                <div className={`h-10 w-10 rounded-lg flex items-center justify-center transition-colors duration-200 ${
+                  theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
+                }`}>
+                  <ShoppingCart className="h-5 w-5 text-slate-200" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">+12,234</div>
+                <p className="text-xs text-slate-300 flex items-center gap-1">
+                  <TrendingUp className="h-3 w-3" />
+                  +19% from last month
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+          <div>
+            <Card className={`border-0 shadow-lg text-white transition-colors duration-200 ${
+              theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+            }`}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-slate-300">Active Now</CardTitle>
+                <div className={`h-10 w-10 rounded-lg flex items-center justify-center transition-colors duration-200 ${
+                  theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
+                }`}>
+                  <Activity className="h-5 w-5 text-slate-200" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">+573</div>
+                <p className="text-xs text-slate-300 flex items-center gap-1">
+                  <TrendingUp className="h-3 w-3" />
+                  +201 since last hour
+                </p>
+              </CardContent>
+            </Card>
+          </div>
         </div>
 
         {/* Charts Grid */}
         <div className="grid gap-4 sm:gap-6 grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
           {/* Revenue Area Chart */}
-          <Card className={`col-span-1 lg:col-span-2 xl:col-span-2 border-0 shadow-lg transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800' : 'bg-white'
-          }`}>
+          <div className="col-span-1 lg:col-span-2 xl:col-span-2">
+            <Card className={`border-0 shadow-lg transition-colors duration-200 ${
+              theme === 'dark' ? 'bg-slate-800' : 'bg-white'
+            }`}>
             <CardHeader className={`border-b transition-colors duration-200 ${
               theme === 'dark' ? 'bg-slate-700 border-slate-600' : 'bg-slate-50 border-slate-200'
             }`}>
@@ -231,9 +238,11 @@ export default function Dashboard({ auth }) {
                 </AreaChart>
               </ChartContainer>
             </CardContent>
-          </Card>
+            </Card>
+          </div>
 
           {/* Customer Distribution Pie Chart */}
+          <div>
           <Card className={`border-0 shadow-lg transition-colors duration-200 ${
             theme === 'dark' ? 'bg-slate-800' : 'bg-white'
           }`}>
@@ -271,8 +280,10 @@ export default function Dashboard({ auth }) {
               </ChartContainer>
             </CardContent>
           </Card>
+          </div>
 
           {/* Orders Bar Chart */}
+          <div>
           <Card className={`border-0 shadow-lg transition-colors duration-200 ${
             theme === 'dark' ? 'bg-slate-800' : 'bg-white'
           }`}>
@@ -300,8 +311,10 @@ export default function Dashboard({ auth }) {
               </ChartContainer>
             </CardContent>
           </Card>
+          </div>
 
           {/* Performance Radar Chart */}
+          <div>
           <Card className={`border-0 shadow-lg transition-colors duration-200 ${
             theme === 'dark' ? 'bg-slate-800' : 'bg-white'
           }`}>
@@ -342,8 +355,10 @@ export default function Dashboard({ auth }) {
               </ChartContainer>
             </CardContent>
           </Card>
+          </div>
 
           {/* Ship-to Parties Radial Chart */}
+          <div>
           <Card className={`border-0 shadow-lg transition-colors duration-200 ${
             theme === 'dark' ? 'bg-slate-800' : 'bg-white'
           }`}>
@@ -381,8 +396,10 @@ export default function Dashboard({ auth }) {
               </ChartContainer>
             </CardContent>
           </Card>
+          </div>
 
           {/* Revenue vs Orders Line Chart */}
+          <div>
           <Card className={`border-0 shadow-lg transition-colors duration-200 ${
             theme === 'dark' ? 'bg-slate-800' : 'bg-white'
           }`}>
@@ -428,6 +445,7 @@ export default function Dashboard({ auth }) {
               </ChartContainer>
             </CardContent>
           </Card>
+          </div>
         </div>
       </div>
     </Layout>

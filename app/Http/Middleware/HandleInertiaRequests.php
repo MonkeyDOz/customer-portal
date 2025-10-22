@@ -58,6 +58,13 @@ class HandleInertiaRequests extends Middleware
                        }),
                 ] : null,
             ],
+            'flash' => [
+                'message' => fn () => $request->session()->get('message'),
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+            ],
+            'clear_sidebar_cache' => fn () => $request->session()->pull('clear_sidebar_cache', false),
+            'url' => $request->url(),
         ];
     }
 

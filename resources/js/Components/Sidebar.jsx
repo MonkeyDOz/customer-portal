@@ -30,13 +30,14 @@ import {
   ChevronRight
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
+import { useSidebar } from '@/contexts/SidebarContext'
 import { useState, useMemo, useCallback, memo } from 'react'
 import { useUserMenu } from '@/hooks/useUserMenu'
 
-const Sidebar = memo(function Sidebar({ user, sidebarOpen, setSidebarOpen }) {
+const Sidebar = memo(function Sidebar({ user }) {
   const { theme, toggleTheme } = useTheme()
+  const { sidebarOpen, setSidebarOpen, expandedCategories, toggleCategory } = useSidebar()
   const { menuData, loading } = useUserMenu()
-  const [expandedCategories, setExpandedCategories] = useState({})
 
   // Memoized icon mapping function to prevent re-creation on every render
   const getIcon = useCallback((iconName) => {
@@ -103,17 +104,6 @@ const Sidebar = memo(function Sidebar({ user, sidebarOpen, setSidebarOpen }) {
     return user?.roles || []
   }, [user?.roles])
 
-  // Toggle category expansion (accordion behavior - only one open at a time)
-  const toggleCategory = useCallback((category) => {
-    setExpandedCategories(prev => {
-      // If clicking the same category, toggle it
-      if (prev[category]) {
-        return { [category]: false }
-      }
-      // Otherwise, close all others and open this one
-      return { [category]: true }
-    })
-  }, [])
 
   return (
     <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-64 border-r flex flex-col shadow-lg transition-all duration-300 ${
@@ -357,6 +347,12 @@ const Sidebar = memo(function Sidebar({ user, sidebarOpen, setSidebarOpen }) {
       </div>
     </aside>
   )
+}, (prevProps, nextProps) => {
+  // Custom comparison function to prevent unnecessary re-renders
+  return (
+    prevProps.user?.id === nextProps.user?.id &&
+    prevProps.user?.permissions === nextProps.user?.permissions
+  );
 })
 
 export default Sidebar

@@ -24,7 +24,7 @@ class ModuleSeeder extends Seeder
             ['name' => 'Inventory', 'order' => 5],
             ['name' => 'Disbursement', 'order' => 6],
             ['name' => 'Customers', 'order' => 7],
-            ['name' => 'User Management', 'order' => 8],
+            ['name' => 'User Access Management', 'order' => 8],
             ['name' => 'Dashboard', 'order' => 9],
             ['name' => 'Permission Management', 'order' => 11],
         ];
@@ -106,11 +106,11 @@ class ModuleSeeder extends Seeder
                 'created_date' => '2016-11-25 00:00:00'
             ],
             
-            // User Management
+            // User Access Management
             [
-                'name' => 'User Management',
+                'name' => 'User Access Management',
                 'path' => '/user-management',
-                'category' => 'User Management',
+                'category' => 'User Access Management',
                 'order' => 32,
                 'index_path' => '',
                 'created_date' => '2016-11-25 00:00:00'
@@ -130,7 +130,7 @@ class ModuleSeeder extends Seeder
             [
                 'name' => 'User Roles',
                 'path' => '/user-role',
-                'category' => 'User Management',
+                'category' => 'User Access Management',
                 'order' => 32,
                 'index_path' => '',
                 'created_date' => '2016-11-25 00:00:00'

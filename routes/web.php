@@ -78,7 +78,7 @@ Route::middleware(['auth'])->prefix('api/general-info')->group(function () {
 
 // API routes for menu data
 Route::middleware(['auth'])->group(function () {
-    Route::get('/api/user-menu', [MenuController::class, 'getUserMenu'])->middleware('permission:menu.view');
+    Route::get('/api/user-menu', [MenuController::class, 'getUserMenu']);
 });
 
 // Temporary route for testing - remove auth requirement

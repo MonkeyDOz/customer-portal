@@ -4,15 +4,18 @@ import {
   Menu
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
+import { useSidebar } from '@/contexts/SidebarContext'
 import { useEffect, useMemo, useState } from 'react'
 import Sidebar from '@/Components/Sidebar'
 
 export default function Layout({ children, auth }) {
   const { theme } = useTheme()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [menuRefreshKey, setMenuRefreshKey] = useState(0)
+  const { sidebarOpen, setSidebarOpen } = useSidebar()
   const { props } = usePage()
   const user = props.auth?.user || auth?.user
+
+  // Memoize user data to prevent unnecessary re-renders
+  const memoizedUser = useMemo(() => user, [user?.id, user?.permissions])
 
   // Create a stable signature of permissions to detect changes reactively
   const permissionSignature = useMemo(() => {
@@ -28,8 +31,8 @@ export default function Layout({ children, auth }) {
       // Invalidate cached menu so hooks refetch with new permissions
       localStorage.removeItem('user_menu_data')
       localStorage.removeItem('user_menu_timestamp')
-      // Remount Sidebar to trigger fresh fetch immediately
-      setMenuRefreshKey(prev => prev + 1)
+      // Trigger a custom event that the useUserMenu hook can listen to
+      window.dispatchEvent(new CustomEvent('menu:refresh'))
     }
 
     // Listen for explicit events
@@ -50,11 +53,36 @@ export default function Layout({ children, auth }) {
 
   // React when the server-provided permissions actually change in props
   useEffect(() => {
-    // Invalidate cache and remount sidebar so UI reflects new permissions
-    localStorage.removeItem('user_menu_data')
-    localStorage.removeItem('user_menu_timestamp')
-    setMenuRefreshKey(prev => prev + 1)
+    // Only refresh if permissions actually changed and we have a valid signature
+    if (permissionSignature && permissionSignature !== '[]' && permissionSignature !== 'null') {
+      // Invalidate cache so sidebar refetches with new permissions
+      localStorage.removeItem('user_menu_data')
+      localStorage.removeItem('user_menu_timestamp')
+    }
   }, [permissionSignature])
+
+  // Check for cache clear flag from server after login
+  useEffect(() => {
+    const clearSidebarCache = () => {
+      console.log('Clearing sidebar cache after login...')
+      
+      // Clear all sidebar-related localStorage caches
+      localStorage.removeItem('user_menu_data')
+      localStorage.removeItem('user_menu_timestamp')
+      localStorage.removeItem('sidebar_open')
+      localStorage.removeItem('sidebar_expanded_categories')
+      
+      console.log('Sidebar cache cleared successfully')
+      
+      // Trigger menu refresh event
+      window.dispatchEvent(new CustomEvent('menu:refresh'))
+    }
+
+    // Check if we need to clear cache (set by server after login)
+    if (props.clear_sidebar_cache) {
+      clearSidebarCache()
+    }
+  }, [props.clear_sidebar_cache])
 
   return (
     <div className={`flex h-screen transition-colors duration-200 ${
@@ -70,10 +98,7 @@ export default function Layout({ children, auth }) {
 
       {/* Sidebar */}
       <Sidebar 
-        key={menuRefreshKey}
-        user={user} 
-        sidebarOpen={sidebarOpen} 
-        setSidebarOpen={setSidebarOpen} 
+        user={memoizedUser} 
       />
 
       {/* Main Content */}
