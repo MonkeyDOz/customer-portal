@@ -22,7 +22,7 @@ class GeneralInfoController extends Controller
                 // System fields
                 $data['doc_id'] = GeneralInfo::generateDocId();
                 $data['status_id'] = $data['status_id'] ?? 1;
-                $data['date_created'] = now();
+                $data['date_created'] = now()->format('Y-m-d H:i:s');
                 $data['created_by'] = auth()->user()->display_name ?? 'System';
 
                 // Process uploaded documents if any
@@ -31,6 +31,10 @@ class GeneralInfoController extends Controller
                 }
 
                 $generalInfo = GeneralInfo::create($data);
+                
+                // Set date_created separately
+                $generalInfo->date_created = now();
+                $generalInfo->save();
 
                 return response()->json([
                     'success' => true,
@@ -53,22 +57,42 @@ class GeneralInfoController extends Controller
      */
     private function processUploadedDocuments(array &$data, array $uploadedDocuments)
 {
+    // Group uploaded doc IDs by attachment's doc_sub_name (e.g., 'two_valid_ids_doc_id')
+    $grouped = [];
+
     foreach ($uploadedDocuments as $document) {
-        if (isset($document['field']) && isset($document['id'])) {
-            DB::table('tbl_customer_documents')
-                ->where('id', $document['id'])
-                ->update([
-                    'doc_id' => $data['doc_id'],
-                    // removed: 'updated_at' => now(), // table does not have this column
-                ]);
+        if (!isset($document['field'], $document['id'])) continue;
 
-            $attachmentType = DB::table('tbl_attachment_type')
-                ->where('doc_ref_number', $document['attachment_type'])
-                ->first();
+        \DB::table('tbl_customer_documents')
+            ->where('id', $document['id'])
+            ->update(['doc_id' => $data['doc_id']]);
 
-            if ($attachmentType) {
-                $data[$attachmentType->doc_sub_name] = $document['id'];
-            }
+        $attachmentType = \DB::table('tbl_attachment_type')
+            ->where('doc_ref_number', $document['attachment_type'])
+            ->first();
+
+        if ($attachmentType) {
+            $field = $attachmentType->doc_sub_name;
+            if (!isset($grouped[$field])) $grouped[$field] = [];
+            $grouped[$field][] = (string) $document['id'];
+        }
+    }
+
+    // Fields that may have multiple files → store as comma-separated string (exploded)
+    $multiFields = ['two_valid_ids_doc_id'];
+
+    foreach ($grouped as $field => $ids) {
+        // Normalize: unique, numeric-only, remove empties
+        $ids = array_values(array_filter(array_unique(array_map(function ($v) {
+            return preg_replace('/\D+/', '', (string)$v);
+        }, $ids))));
+
+        if (in_array($field, $multiFields, true)) {
+            // Comma-separated list (e.g., "12,34,56")
+            $data[$field] = implode(',', $ids) ?: null;
+        } else {
+            // Single-file fields keep first id
+            $data[$field] = $ids[0] ?? null;
         }
     }
 }

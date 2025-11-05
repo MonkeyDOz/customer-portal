@@ -66,9 +66,12 @@ class GeneralInfoRequest extends FormRequest
         'price_group' => 'nullable|string|max:255',
         'trade_discount' => 'nullable|numeric|min:0|max:99999999.99',
         'discount' => 'nullable|numeric|min:0|max:99999999.99',
+        'trade_asset_request' => 'nullable|boolean',
+
         'customer_type' => 'nullable|string|max:255',
         'mode_of_payment' => 'nullable|string|max:255',
         'requested_payment_terms' => 'nullable|string|max:255',
+        // numeric to match DECIMAL column
         'requested_credit_line' => 'nullable|numeric|min:0|max:999999999999.99',
         'credit_line' => 'nullable|numeric|min:0|max:999999999999.99',
         'other_payment_terms' => 'nullable|string',
@@ -100,5 +103,22 @@ class GeneralInfoRequest extends FormRequest
             'requested_credit_line.numeric' => 'Requested credit line must be a number.',
             'credit_line.numeric' => 'Credit line must be a number.',
         ];
+    }
+
+    // Add custom validation method
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            $requestedCreditLine = $this->input('requested_credit_line');
+            $creditLineAmount = $this->input('credit_line');
+            
+            if ($requestedCreditLine && $creditLineAmount !== null) {
+                if ($requestedCreditLine === 'RCRDT-01' && $creditLineAmount >= 100000) {
+                    $validator->errors()->add('credit_line', 'Credit line amount must be below 100,000 for the selected type.');
+                } elseif ($requestedCreditLine === 'RCRDT-02' && $creditLineAmount < 100000) {
+                    $validator->errors()->add('credit_line', 'Credit line amount must be above 100,000 for the selected type.');
+                }
+            }
+        });
     }
 }

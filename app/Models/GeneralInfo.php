@@ -18,6 +18,9 @@ class GeneralInfo extends Model
         'doc_ref_id_child',
         'company',
         'invoice_name',
+        'bill_to_party',        // ADDED
+        'bp_code',              // ADDED
+        'branch_name',          // ADDED
         'business_style',
         'tin',
         'opening_hours',
@@ -53,24 +56,24 @@ class GeneralInfo extends Model
         'price_group',
         'trade_discount',
         'discount',
-        'signed_trade_discount_agreement_doc_id',
+        'signed_trade_discount_agreement_doc_id',  // RESTORED
         'trade_asset_request',
-        'trade_asset_agreement_doc_id',
+        'trade_asset_agreement_doc_id',           // RESTORED
         'customer_type',
         'mode_of_payment',
         'requested_payment_terms',
         'requested_credit_line',
         'credit_line',
-        'customer_credit_recommendation_form_doc_id',
+        'customer_credit_recommendation_form_doc_id',  // RESTORED
         'other_payment_terms',
-        'certificate_of_registration_bir_form_2303_or_tin_id_doc_id',
-        'certificate_of_registration_bir_form_2303_doc_id',
-        'two_valid_ids_doc_id',
-        'proof_of_location_of_business_office_and_delivery_doc_id',
-        'signed_paw_doc_id',
-        'written_endorsement_doc_id',
-        'articles_of_partnership_or_incorporation_doc_id',
-        'business_permit_doc_id',
+        'certificate_of_registration_bir_form_2303_or_tin_id_doc_id',  // RESTORED
+        'certificate_of_registration_bir_form_2303_doc_id',           // RESTORED
+        'two_valid_ids_doc_id',                                       // RESTORED
+        'proof_of_location_of_business_office_and_delivery_doc_id',  // RESTORED
+        'signed_paw_doc_id',                                         // RESTORED
+        'written_endorsement_doc_id',                               // RESTORED
+        'articles_of_partnership_or_incorporation_doc_id',          // RESTORED
+        'business_permit_doc_id',                                   // RESTORED
         'status_id',
         'date_created',
         'created_by',
@@ -145,52 +148,57 @@ class GeneralInfo extends Model
 
     public function divisionRelation()
     {
-        return $this->belongsTo(Division::class, 'division', 'division_name');
+        return $this->belongsTo(Division::class, 'division', 'divisionref_id');
+    }
+
+    public function distributionChannelRelation()
+    {
+        return $this->belongsTo(DistributionChannel::class, 'distribution_channel', 'distr_channel_name');
     }
 
     public function customerGroupRelation()
     {
-        return $this->belongsTo(CustomerGroup::class, 'customer_group', 'customer_group_name');
+        return $this->belongsTo(CustomerGroup::class, 'customer_group', 'customer_group_code');
     }
 
     public function salesOfficeRelation()
     {
-        return $this->belongsTo(SalesOffice::class, 'sales_office', 'sales_office_name');
+        return $this->belongsTo(SalesOffice::class, 'sales_office', 'sales_office_code');
     }
 
     public function salesGroupRelation()
     {
-        return $this->belongsTo(SalesGroup::class, 'sales_group', 'sales_group_name');
+        return $this->belongsTo(SalesGroup::class, 'sales_group', 'sales_group_code');
     }
 
     public function salesAgentRelation()
     {
-        return $this->belongsTo(SalesAgent::class, 'sales_agent', 'sales_agent_name');
+        return $this->belongsTo(SalesAgent::class, 'sales_agent', 'agent_id');
     }
 
     public function priceGroupRelation()
     {
-        return $this->belongsTo(PriceGroup::class, 'price_group', 'price_group_name');
+        return $this->belongsTo(PriceGroup::class, 'price_group', 'price_group_code');
     }
 
     public function customerTypeRelation()
     {
-        return $this->belongsTo(CustomerType::class, 'customer_type', 'customer_type_name');
+        return $this->belongsTo(CustomerType::class, 'customer_type', 'customer_type_code');
     }
 
     public function modeOfPaymentRelation()
     {
-        return $this->belongsTo(ModeOfPayment::class, 'mode_of_payment', 'mode_of_payment_name');
+        return $this->belongsTo(ModeOfPayment::class, 'mode_of_payment', 'mode_of_payment_code');
     }
 
     public function requestedPaymentTermRelation()
     {
-        return $this->belongsTo(RequestedPaymentTerm::class, 'requested_payment_terms', 'payment_term_name');
+        return $this->belongsTo(RequestedPaymentTerm::class, 'requested_payment_terms', 'requested_payment_terms_code');
     }
 
     public function requestedCreditLineRelation()
     {
-        return $this->belongsTo(RequestedCreditLine::class, 'requested_credit_line', 'credit_line_name');
+        return $this->belongsTo(RequestedCreditLine::class, 'requested_credit_line', 'requested_credit_line_code');
     }
 
     public function statusRelation()

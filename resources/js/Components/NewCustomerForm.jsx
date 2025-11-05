@@ -53,9 +53,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Comp
 
 
 
-export default function NewCustomerForm({ onSubmit }) {
+export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const { theme } = useTheme()
+  const isBranch = type === 'billtoparty'
+  const headerTitle = isBranch ? 'NEW SHIP-TO PARTY (BRANCH)' : 'NEW CUSTOMER'
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [withTradeDiscount, setWithTradeDiscount] = useState(false)
   const [withTradeAssetRequest, setWithTradeAssetRequest] = useState(true)
@@ -100,8 +102,8 @@ export default function NewCustomerForm({ onSubmit }) {
   ]
 
   const form = useForm({
-    mode: "onChange", // Enable real-time validation
-    reValidateMode: "onChange", // Re-validate on change
+    mode: "onChange",
+    reValidateMode: "onChange",
     defaultValues: {
       // General Information
       company: "",
@@ -117,15 +119,42 @@ export default function NewCustomerForm({ onSubmit }) {
       emailAddress: "",
       businessStyle: "",
       
+      // ADD THESE MISSING FIELDS:
+      contactPersonPd: "",
+      mobileNumberPd: "",
+      emailAddressPd: "",
+      contactPersonAd: "",
+      mobileNumberAd: "",
+      emailAddressAd: "",
+      streetAddressSA: "",
+      street2AddressSA: "",
+      districtSA: "",
+      HouseNumberSA: "",
+      PostalCodeSA: "",
+      CitySA: "",
+      CountrySA: "",
+      RegionSA: "",
+      streetAddressBA: "",
+      street2AddressBA: "",
+      districtBA: "",
+      HouseNumberBA: "",
+      PostalCodeBA: "",
+      CityBA: "",
+      CountryBA: "",
+      RegionBA: "",
+      
       // Sales Information
       divisions: [],
+      division: "",
       distributionChannel: "",
       customerGroup: "",
       salesOffice: "",
       salesGroup: "",
       salesAgent: "",
       pricing: "",
+      pricegroup: "",
       withTradeDiscount: false,
+      custpriceproced: false,
       discount: "",
       tradeDiscountAgreement: null,
       withTradeAssetRequest: true,
@@ -134,10 +163,18 @@ export default function NewCustomerForm({ onSubmit }) {
       customerType: "",
       modeOfPayment: "",
       requestedPaymentTerm: "",
+      requestedCreditLine: "",
+      requestedCreditLineAmount: "",
+      otherPaymentTerms: "",
       billingDocuments: null,
       
       // Business Type
       businessType: "",
+      customerBusinessType: "",
+      
+      // Document fields
+      uploadedDocs: [],
+      docId: null,
       
       // Reseller Documents
       resellerBirForm: null,
@@ -156,6 +193,18 @@ export default function NewCustomerForm({ onSubmit }) {
       partnershipProofOfLocation: null,
       partnershipArticles: null,
       partnershipBusinessPermit: null,
+      
+      // Additional document fields
+      bir2303Form: null,
+      bir2303FormDuplicate: null,
+      validIds: null,
+      proofOfLocation: null,
+      signedPaw: null,
+      writtenEndorsement: null,
+      businessPermit: null,
+      articleOfPartnership: null,
+      tradeAssetAgreement: null,
+      customerCreditRecommendationForm: null,
     },
   })
 
@@ -350,6 +399,14 @@ export default function NewCustomerForm({ onSubmit }) {
     }
   }
   
+  // ADD THIS NEW FUNCTION HERE
+  const handleMultipleFileUpload = async (field, files) => {
+    if (!files || files.length === 0) return
+    
+    for (const file of Array.from(files)) {
+      await handleFileUpload(field, file)
+    }
+  }
 
   const nextStep = () => {
     if (currentStep < steps.length) {
@@ -411,7 +468,7 @@ export default function NewCustomerForm({ onSubmit }) {
       business_style: values.businessStyle || '',
       tin: (values.taxIdentificationNumber || '').replace(/[^0-9]/g, ''),
       opening_hours: values.openingHoursAm || '',
-      delivery_day: values.deliveryDay || '',
+      delivery_day: values.deliveryDay || '', // Keep as string since DB column is string(100)
   
       contact_person_pd: values.contactPersonPd || '',
       mobile_number_pd: (values.mobileNumberPd || '').replace(/[^0-9\-]/g, ''),
@@ -454,7 +511,8 @@ export default function NewCustomerForm({ onSubmit }) {
       customer_type: values.customerType || '',
       mode_of_payment: values.modeOfPayment || '',
       requested_payment_terms: values.requestedPaymentTerm || '',
-      requested_credit_line: values.requestedCreditLine ? toNumber(values.requestedCreditLine) : undefined,
+      // send a DECIMAL to match DB schema
+      requested_credit_line: toNumber(values.requestedCreditLineAmount),
       credit_line: toNumber(values.requestedCreditLineAmount),
       other_payment_terms: values.otherPaymentTerms || '',
   
@@ -472,30 +530,43 @@ export default function NewCustomerForm({ onSubmit }) {
     const csrfToken = (typeof document !== 'undefined') 
       ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') 
       : undefined
-    const res = await fetch('/api/general-info', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 
-        'Content-Type': 'application/json', 
-        'Accept': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {})
-      },
-      body: JSON.stringify(payload)
-    })
-    const json = await res.json()
-    if (!res.ok || !json.success) {
-      const message = json?.message || `Failed to save customer (status ${res.status})`
-      const errors = json?.errors ? JSON.stringify(json.errors) : ''
-      throw new Error(`${message}${errors ? `: ${errors}` : ''}`)
+    
+    try {
+      const res = await fetch('/api/general-info', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 
+          'Content-Type': 'application/json', 
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {})
+        },
+        body: JSON.stringify(payload)
+      })
+      
+      const json = await res.json()
+      
+      if (!res.ok) {
+        console.error('Server response:', json) // ADD THIS LINE
+        const message = json?.message || `Failed to save customer (status ${res.status})`
+        const errors = json?.errors ? JSON.stringify(json.errors) : ''
+        throw new Error(`${message}${errors ? `: ${errors}` : ''}`)
+      }
+
+      if (json?.data?.doc_id) {
+        form.setValue('docId', json.data.doc_id)
+      }
+
+      return json.data
+    } catch (error) {
+      console.error('Full error details:', error) // ADD THIS LINE
+      throw error
     }
-  
-    if (json?.data?.doc_id) {
-      form.setValue('docId', json.data.doc_id)
-    }
-  
-    return json.data
   }
+
+  // Determine which fields to show based on type
+  const isBillToParty = type === 'billtoparty';
+  const isRegularCustomer = type === 'customer';
 
   return (
     <TooltipProvider>
@@ -522,14 +593,9 @@ export default function NewCustomerForm({ onSubmit }) {
             <h1 className={`text-xl sm:text-2xl font-bold transition-colors duration-200 ${
               theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
             }`}>
-              NEW CUSTOMER
+              {headerTitle}
             </h1>
           </div>
-          <p className={`text-sm sm:text-base transition-colors duration-200 ${
-            theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
-          }`}>
-            Create a new customer account with comprehensive business information.
-          </p>
         </div>
 
         {/* Progress Steps */}
@@ -613,88 +679,147 @@ export default function NewCustomerForm({ onSubmit }) {
               }`}>
                 GENERAL INFORMATION
               </h3> 
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
 
-              
+              {/* Show Bill-to-Party and Branch Name fields only for Bill-to-Party */}
+              {isBillToParty && (
+                <>
+                  <FormField
+                      control={form.control}
+                      name="billToParty"
+                      rules={{ 
+                        required: "Bill-to-Party is required",
+                        validate: (value) => value && value.trim().length > 0 || "Please select a Bill-to-Party"
+                      }}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Bill-to-Party *</FormLabel>
+                          <FormControl>
+                            <Input 
+                              placeholder="Enter Bill-to-Party"
+                              className={`transition-colors duration-200 ${
+                                theme === 'dark' 
+                                  ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                                  : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                              }`}
+                              {...field} 
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="branchName"
+                      rules={{ 
+                        required: "Branch Name is required",
+                        validate: (value) => value && value.trim().length > 0 || "Please select a Branch Name"
+                      }}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Branch Name *</FormLabel>
+                          <FormControl>
+                            <Input 
+                              placeholder="Enter Branch Name"
+                              className={`transition-colors duration-200 ${
+                                theme === 'dark' 
+                                  ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                                  : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                              }`}
+                              {...field} 
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                </>
+              )}
+
+              {/* Show Company and Invoice Name fields only for regular customers */}
+              {isRegularCustomer && (
+                <>
+                  <FormField
+                    control={form.control}
+                    name="company"
+                    rules={{ 
+                      required: "Company is required",
+                      validate: (value) => value && value.trim().length > 0 || "Please select a company"
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Company *</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger className={`transition-colors duration-200 ${
+                              theme === 'dark' 
+                                ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                                : 'bg-white border-slate-300 text-slate-900'
+                            }`}>
+                              <SelectValue placeholder="Select company" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {companies.map((company) => (
+                              <SelectItem key={company.id} value={company.name}>
+                                {company.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="invoiceName"
+                    rules={{ 
+                      required: "Invoice Name is required",
+                      minLength: {
+                        value: 2,
+                        message: "Invoice Name must be at least 2 characters"
+                      },
+                      maxLength: {
+                        value: 100,
+                        message: "Invoice Name must not exceed 100 characters"
+                      },
+                      validate: (value) => {
+                        if (!value || value.trim().length === 0) {
+                          return "Invoice Name is required"
+                        }
+                        if (value.trim().length < 2) {
+                          return "Invoice Name must be at least 2 characters"
+                        }
+                        return true
+                      }
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Invoice Name *</FormLabel>
+                        <FormControl>
+                          <Input 
+                            placeholder="Enter Invoice Name"
+                            className={`transition-colors duration-200 ${
+                              theme === 'dark' 
+                                ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
+                                : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
+                            }`}
+                            {...field} 
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
+              )}
 
               <FormField
-                control={form.control}
-                name="company"
-                rules={{ 
-                  required: "Company is required",
-                  validate: (value) => value && value.trim().length > 0 || "Please select a company"
-                }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Company *</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger className={`transition-colors duration-200 ${
-                          theme === 'dark' 
-                            ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                            : 'bg-white border-slate-300 text-slate-900'
-                        }`}>
-                          <SelectValue placeholder="Select company" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {companies.map((company) => (
-                          <SelectItem key={company.id} value={company.name}>
-                            {company.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-               
-                
-                <FormField
-                  control={form.control}
-                  name="invoiceName"
-                  rules={{ 
-                    required: "Invoice Name is required",
-                    minLength: {
-                      value: 2,
-                      message: "Invoice Name must be at least 2 characters"
-                    },
-                    maxLength: {
-                      value: 100,
-                      message: "Invoice Name must not exceed 100 characters"
-                    },
-                    validate: (value) => {
-                      if (!value || value.trim().length === 0) {
-                        return "Invoice Name is required"
-                      }
-                      if (value.trim().length < 2) {
-                        return "Invoice Name must be at least 2 characters"
-                      }
-                      return true
-                    }
-                  }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Invoice Name *</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="Enter Invoice Name"
-                          className={`transition-colors duration-200 ${
-                            theme === 'dark' 
-                              ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
-                              : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-500'
-                          }`}
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
                   control={form.control}
                   name="businessStyle"
                   rules={{ 
@@ -2688,48 +2813,51 @@ export default function NewCustomerForm({ onSubmit }) {
                               <Input
                                 id="file_validIds"
                                 type="file"
+                                multiple
                                 accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('validIds', e.target.files[0])}
+                                onChange={(e) => handleMultipleFileUpload('validIds', e.target.files)}
                                 className="hidden"
                               />
-                              <div className="flex flex-col gap-2">
-                                <div className="flex items-center gap-3">
+                                                            <div className="flex flex-col gap-2">
+                                <div className="flex items-center gap-3 flex-wrap">
                                   <Button
                                     type="button"
                                     variant="outline"
                                     onClick={() => document.getElementById('file_validIds')?.click()}
                                     className="gap-2"
                                   >
-                                    Choose File
+                                    Choose Files
                                     <Upload className="h-4 w-4 text-slate-500" />
                                   </Button>
                                   {(() => {
                                     const docs = form.watch('uploadedDocs') || []
-                                    const doc = docs.find(d => d.field === 'validIds')
+                                    const validIdDocs = docs.filter(d => d.field === 'validIds')
                                     return (
-                                      <>
-                                        <Button
-                                          type="button"
-                                          variant="secondary"
-                                          onClick={() => openPreview('validIds')}
-                                          disabled={!doc}
-                                        >
-                                          Preview
-                                        </Button>
-                                        <span className={`text-sm ${doc ? 'text-green-600 dark:text-green-400' : 'text-slate-500'}`}>
-                                          {doc ? `Uploaded: ${doc.original_name || doc.attachment_name}` : 'No file uploaded'}
+                                      <div className="flex items-center gap-3">
+                                        <span className={`text-sm whitespace-nowrap ${validIdDocs.length > 0 ? 'text-green-600 dark:text-green-400' : 'text-slate-500'}`}>
+                                          {validIdDocs.length > 0 
+                                            ? `Uploaded: ${validIdDocs.length} file(s)` 
+                                            : 'No files uploaded'
+                                          }
                                         </span>
-                                        {doc && (
+                                        {validIdDocs.length > 0 && (
                                           <Button
                                             type="button"
                                             variant="ghost"
-                                            onClick={() => clearUploadedFile('validIds', 'file_validIds')}
-                                            className="text-slate-500 hover:text-slate-700"
+                                            size="sm"
+                                            onClick={() => {
+                                              const prev = form.getValues()?.uploadedDocs || []
+                                              const filtered = prev.filter(d => d.field !== 'validIds')
+                                              form.setValue('uploadedDocs', filtered)
+                                              const input = document.getElementById('file_validIds')
+                                              if (input) input.value = ''
+                                            }}
+                                            className="text-slate-500 hover:text-slate-700 shrink-0"
                                           >
-                                            Clear
+                                            Clear All
                                           </Button>
                                         )}
-                                      </>
+                                      </div>
                                     )
                                   })()}
                                 </div>
@@ -2886,51 +3014,54 @@ export default function NewCustomerForm({ onSubmit }) {
                           <FormLabel>2 Valid IDs</FormLabel>
                           <FormControl>
                             <>
-                              <Input
+                            <Input
                                 id="file_validIds_spouse"
                                 type="file"
+                                multiple
                                 accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleFileUpload('validIds', e.target.files[0])}
+                                onChange={(e) => handleMultipleFileUpload('validIds', e.target.files)}
                                 className="hidden"
                               />
                               <div className="flex flex-col gap-2">
-                                <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-3 flex-wrap">
                                   <Button
                                     type="button"
                                     variant="outline"
                                     onClick={() => document.getElementById('file_validIds_spouse')?.click()}
                                     className="gap-2"
                                   >
-                                    Choose File
+                                    Choose Files
                                     <Upload className="h-4 w-4 text-slate-500" />
                                   </Button>
                                   {(() => {
                                     const docs = form.watch('uploadedDocs') || []
-                                    const doc = docs.find(d => d.field === 'validIds')
+                                    const validIdDocs = docs.filter(d => d.field === 'validIds')
                                     return (
-                                      <>
-                                        <Button
-                                          type="button"
-                                          variant="secondary"
-                                          onClick={() => openPreview('validIds')}
-                                          disabled={!doc}
-                                        >
-                                          Preview
-                                        </Button>
-                                        <span className={`text-sm ${doc ? 'text-green-600 dark:text-green-400' : 'text-slate-500'}`}>
-                                          {doc ? `Uploaded: ${doc.original_name || doc.attachment_name}` : 'No file uploaded'}
+                                      <div className="flex items-center gap-3">
+                                        <span className={`text-sm whitespace-nowrap ${validIdDocs.length > 0 ? 'text-green-600 dark:text-green-400' : 'text-slate-500'}`}>
+                                          {validIdDocs.length > 0 
+                                            ? `Uploaded: ${validIdDocs.length} file(s)` 
+                                            : 'No files uploaded'
+                                          }
                                         </span>
-                                        {doc && (
+                                        {validIdDocs.length > 0 && (
                                           <Button
                                             type="button"
                                             variant="ghost"
-                                            onClick={() => clearUploadedFile('validIds', 'file_validIds_spouse')}
-                                            className="text-slate-500 hover:text-slate-700"
+                                            size="sm"
+                                            onClick={() => {
+                                              const prev = form.getValues()?.uploadedDocs || []
+                                              const filtered = prev.filter(d => d.field !== 'validIds')
+                                              form.setValue('uploadedDocs', filtered)
+                                              const input = document.getElementById('file_validIds_spouse')
+                                              if (input) input.value = ''
+                                            }}
+                                            className="text-slate-500 hover:text-slate-700 shrink-0"
                                           >
-                                            Clear
+                                            Clear All
                                           </Button>
                                         )}
-                                      </>
+                                      </div>
                                     )
                                   })()}
                                 </div>

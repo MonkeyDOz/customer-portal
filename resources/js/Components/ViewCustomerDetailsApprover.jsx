@@ -19,7 +19,9 @@ import {
   Save,
   X,
   ExternalLink,
-  Check
+  Check,
+  History,
+  Users
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Components/ui/tooltip'
@@ -167,6 +169,13 @@ export default function ViewCustomerDetails({ customer }) {
   const [fileModalOpen, setFileModalOpen] = useState(false)
   const [showApproveConfirm, setShowApproveConfirm] = useState(false)
   const [showRejectConfirm, setShowRejectConfirm] = useState(false)
+  const [transactionHistoryCollapsed, setTransactionHistoryCollapsed] = useState(false)
+  const [transactionHistory, setTransactionHistory] = useState([])
+  const [approverSteps, setApproverSteps] = useState({})
+  const [processStatus, setProcessStatus] = useState({})
+  const [activeSequence, setActiveSequence] = useState(null)
+  const [sequence1Status, setSequence1Status] = useState('')
+  const [sequence2Approved, setSequence2Approved] = useState(false)
 
   // Map fieldName -> tbl_attachment_type.doc_ref_number
   const fieldToAttachmentType = {
@@ -231,7 +240,7 @@ const selectFieldNames = [
 
 const allFieldNames = [
   // General
-  'company','invoice_name','business_style','tin','opening_hours','delivery_day',
+  'company','invoice_name','bp_code','business_style','tin','opening_hours','delivery_day',
   // Purchasing
   'contact_person_pd','mobile_number_pd','email_address_pd',
   // Accounting
@@ -267,35 +276,240 @@ const allFieldNames = [
   'created_at','updated_at','created_by','status_id',
 ]
 
-  // documentsByType: { [attachment_type]: { id, file_path, ... } }
-  const [documentsByType, setDocumentsByType] = useState({})
+    // documentsByType: { [attachment_type]: Array<{ id, file_path, ... }> }
+    const [documentsByType, setDocumentsByType] = useState({})
   
-  useEffect(() => {
-    const loadDocs = async () => {
-      if (!customer?.doc_id) return
-      try {
-        const res = await fetch(`/api/customer-documents/by-doc?doc_id=${encodeURIComponent(customer.doc_id)}`)
-        if (!res.ok) return
-        const docs = await res.json()
-        const map = {}
-        for (const d of docs) {
-          if (d?.attachment_type && !map[d.attachment_type]) {
-            map[d.attachment_type] = d
+    useEffect(() => {
+      const loadDocs = async () => {
+        if (!customer?.doc_id) return
+        try {
+          const res = await fetch(`/api/customer-documents/by-doc?doc_id=${encodeURIComponent(customer.doc_id)}`)
+          if (!res.ok) return
+          const docs = await res.json()
+          const map = {}
+          for (const d of docs) {
+            if (d?.attachment_type) {
+              if (!map[d.attachment_type]) {
+                map[d.attachment_type] = []
+              }
+              map[d.attachment_type].push(d)
+            }
           }
+          setDocumentsByType(map)
+        } catch (e) {
+          console.error('Failed to load documents for customer', e)
         }
-        setDocumentsByType(map)
-      } catch (e) {
-        console.error('Failed to load documents for customer', e)
       }
-    }
-    loadDocs()
-  }, [customer?.doc_id])
+      loadDocs()
+    }, [customer?.doc_id])
+
+    // Load transaction history and approvers workflow data
+    // TODO: Replace with actual API endpoint when ready
+    // Expected API response structure:
+    // {
+    //   transactionHistory: [
+    //     { sequence: number, actor_id: string, actor_display_name?: string, new_status: string, remarks?: string, created_at: string, event?: string }
+    //   ],
+    //   approverSteps: {
+    //     [sequence: string]: [
+    //       { actor_id: string, action: string, is_parallel?: boolean, note?: string }
+    //     ]
+    //   },
+    //   processStatus: {
+    //     [key: string]: string // key format: "sequence|actor_id|action"
+    //   },
+    //   activeSequence: number,
+    //   sequence1Status: string,
+    //   sequence2Approved: boolean
+    // }
+    useEffect(() => {
+      const loadWorkflowData = async () => {
+        if (!customer?.id && !customer?.doc_id) return
+        try {
+          // TODO: Replace with actual API endpoint
+          // const res = await fetch(`/api/customer-workflow/${customer.id || customer.doc_id}`)
+          // if (!res.ok) return
+          // const data = await res.json()
+          // setTransactionHistory(data.transactionHistory || [])
+          // setApproverSteps(data.approverSteps || {})
+          // setProcessStatus(data.processStatus || {})
+          // setActiveSequence(data.activeSequence || null)
+          // setSequence1Status(data.sequence1Status || '')
+          // setSequence2Approved(data.sequence2Approved || false)
+
+          // Static mock data for preview
+          const mockTransactionHistory = [
+            {
+              sequence: 1,
+              actor_id: 'john.doe',
+              actor_display_name: 'John Doe',
+              new_status: 'Waiting for Approval',
+              remarks: '',
+              created_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
+              event: 'INSERT'
+            },
+            {
+              sequence: 1,
+              actor_id: 'john.doe',
+              actor_display_name: 'John Doe',
+              new_status: 'Submitted',
+              remarks: 'Request submitted for approval',
+              created_at: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            },
+            {
+              sequence: 2,
+              actor_id: 'jane.smith',
+              actor_display_name: 'Jane Smith',
+              new_status: 'Approved',
+              remarks: 'Approved by cost center manager',
+              created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            },
+            {
+              sequence: 3,
+              actor_id: 'accounting.reviewer1',
+              actor_display_name: 'Accounting Reviewer 1',
+              new_status: 'Waiting for Approval',
+              remarks: '',
+              created_at: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            },
+            {
+              sequence: 3,
+              actor_id: 'accounting.reviewer2',
+              actor_display_name: 'Accounting Reviewer 2',
+              new_status: 'Waiting for Approval',
+              remarks: '',
+              created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            },
+            {
+              sequence: 3,
+              actor_id: 'accounting.reviewer1',
+              actor_display_name: 'Accounting Reviewer 1',
+              new_status: 'Return to Requestor',
+              remarks: 'Additional documentation required',
+              created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            },
+            {
+              sequence: 1,
+              actor_id: 'john.doe',
+              actor_display_name: 'John Doe',
+              new_status: 'Waiting for Approval',
+              remarks: 'Resubmitted with updated documents',
+              created_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            },
+            {
+              sequence: 3,
+              actor_id: 'accounting.reviewer1',
+              actor_display_name: 'Accounting Reviewer 1',
+              new_status: 'Approved',
+              remarks: 'Documents verified and approved',
+              created_at: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            },
+            {
+              sequence: 4,
+              actor_id: 'accounting.manager',
+              actor_display_name: 'Accounting Manager',
+              new_status: 'Approved',
+              remarks: 'Final approval granted',
+              created_at: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
+              event: 'UPDATE'
+            }
+          ]
+
+          const mockApproverSteps = {
+            '1': [
+              {
+                actor_id: 'john.doe',
+                action: 'REQUESTOR',
+                is_parallel: false
+              }
+            ],
+            '2': [
+              {
+                actor_id: 'jane.smith',
+                action: 'APPROVER',
+                is_parallel: false
+              }
+            ],
+            '3': [
+              {
+                actor_id: 'accounting.reviewer1',
+                action: 'REVIEWER',
+                is_parallel: true,
+                note: 'One approval only'
+              },
+              {
+                actor_id: 'accounting.reviewer2',
+                action: 'REVIEWER',
+                is_parallel: true,
+                note: 'One approval only'
+              }
+            ],
+            '4': [
+              {
+                actor_id: 'accounting.manager',
+                action: 'APPROVER',
+                is_parallel: false
+              }
+            ],
+            '5': [
+              {
+                actor_id: 'controller.user',
+                action: 'REVIEWER',
+                is_parallel: false
+              }
+            ],
+            '6': [
+              {
+                actor_id: 'cashier.user',
+                action: 'PROCESSOR',
+                is_parallel: false
+              }
+            ]
+          }
+
+          const mockProcessStatus = {
+            '1|john.doe|REQUESTOR': 'Waiting for Approval',
+            '2|jane.smith|APPROVER': 'Approved',
+            '3|accounting.reviewer1|REVIEWER': 'Approved',
+            '3|accounting.reviewer2|REVIEWER': 'SKIPPED',
+            '4|accounting.manager|APPROVER': 'Approved',
+            '5|controller.user|REVIEWER': 'Waiting for Approval',
+            '6|cashier.user|PROCESSOR': 'Waiting for Approval'
+          }
+
+          setTransactionHistory(mockTransactionHistory)
+          setApproverSteps(mockApproverSteps)
+          setProcessStatus(mockProcessStatus)
+          setActiveSequence(5)
+          setSequence1Status('Waiting for Approval')
+          setSequence2Approved(true)
+        } catch (e) {
+          console.error('Failed to load workflow data', e)
+        }
+      }
+      loadWorkflowData()
+    }, [customer?.id, customer?.doc_id])
   
-  const getDocumentForField = useCallback((fieldName) => {
-    const at = fieldToAttachmentType[fieldName]
-    if (!at) return null
-    return documentsByType[at] || null
-  }, [documentsByType])
+    const getDocumentForField = useCallback((fieldName) => {
+      const at = fieldToAttachmentType[fieldName]
+      if (!at) return null
+      const docs = documentsByType[at] || []
+      return docs[0] || null  // Return first document for single file display
+    }, [documentsByType])
+    
+    // New function to get all documents for a field (for multiple file support)
+    const getAllDocumentsForField = useCallback((fieldName) => {
+      const at = fieldToAttachmentType[fieldName]
+      if (!at) return []
+      return documentsByType[at] || []
+    }, [documentsByType])
   
   const getStoredFileName = useCallback((doc) => {
     if (!doc?.file_path) return null
@@ -398,19 +612,67 @@ const allFieldNames = [
     
     switch (type) {
       case 'file': {
+        const docs = getAllDocumentsForField(fieldName)
+
+        if (docs.length > 1) {
+          return (
+            <div className="space-y-1">
+              <div className="text-xs text-slate-500">{docs.length} file(s)</div>
+              <ul className="space-y-1">
+                {docs.map((doc, idx) => {
+                  const displayName = getStoredFileName(doc) || `Document ${idx + 1}`
+                  return (
+                    <li key={doc.id || idx} className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="h-4 w-4 text-blue-500 flex-shrink-0" />
+                        <span className="text-blue-600 hover:underline cursor-pointer truncate">
+                          {displayName}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <Button 
+                          size="sm" 
+                          variant="ghost" 
+                          className="h-6 w-6 p-0"
+                          onClick={() => handleViewFile(doc.id, fieldName)}
+                          title="View file"
+                        >
+                          <Eye className="h-3 w-3" />
+                        </Button>
+                        <Button 
+                          size="sm" 
+                          variant="ghost" 
+                          className="h-6 w-6 p-0"
+                          onClick={() => handleDownloadFile(doc.id, fieldName)}
+                          title="Download file"
+                        >
+                          <Download className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )
+        }
+
+        // Single document display (aligned with the list items)
         const doc = fieldName ? getDocumentForField(fieldName) : null
         const displayName =
           (typeof value === 'object' && value?.name) ? value.name :
           (doc && getStoredFileName(doc)) ? getStoredFileName(doc) :
           (typeof value === 'string' ? value : 'Document')
-  
+
         return (
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-blue-500" />
-            <span className="text-blue-600 hover:underline cursor-pointer">
-              {displayName}
-            </span>
-            <div className="flex items-center gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="h-4 w-4 text-blue-500 flex-shrink-0" />
+              <span className="text-blue-600 hover:underline cursor-pointer truncate">
+                {displayName}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0">
               <Button 
                 size="sm" 
                 variant="ghost" 
@@ -497,7 +759,7 @@ const allFieldNames = [
       default:
         return <span>{value}</span>
     }
-  }, [getDocumentForField, getStoredFileName, displayTimeSmart, customer.status_relation])
+  }, [getDocumentForField, getAllDocumentsForField, getStoredFileName, displayTimeSmart, customer.status_relation])
   
   const handleEdit = useCallback(() => {
     setIsEditing(true)
@@ -697,34 +959,36 @@ const allFieldNames = [
     }
   }, [customer?.doc_id, documentsByType])
   
-  // Memoize the InfoField props to prevent unnecessary re-renders
-  const infoFieldProps = useMemo(() => ({
-    isEditing,
-    editedData,
-    setEditedData,
-    theme,
-    getTimeInputValue,
-    getFileDisplayName,
-    getDateInputValue,
-    formatValue,
-    handleViewFile,
-    handleDownloadFile,
-    getDocumentForField,
-    getStoredFileName
-  }), [
-    isEditing,
-    editedData,
-    setEditedData,
-    theme,
-    getTimeInputValue,
-    getFileDisplayName,
-    getDateInputValue,
-    formatValue,
-    handleViewFile,
-    handleDownloadFile,
-    getDocumentForField,
-    getStoredFileName
-  ])
+    // Memoize the InfoField props to prevent unnecessary re-renders
+    const infoFieldProps = useMemo(() => ({
+      isEditing,
+      editedData,
+      setEditedData,
+      theme,
+      getTimeInputValue,
+      getFileDisplayName,
+      getDateInputValue,
+      formatValue,
+      handleViewFile,
+      handleDownloadFile,
+      getDocumentForField,
+      getAllDocumentsForField,
+      getStoredFileName
+    }), [
+      isEditing,
+      editedData,
+      setEditedData,
+      theme,
+      getTimeInputValue,
+      getFileDisplayName,
+      getDateInputValue,
+      formatValue,
+      handleViewFile,
+      handleDownloadFile,
+      getDocumentForField,
+      getAllDocumentsForField,
+      getStoredFileName
+    ])
   
   // Add this helper function near the top of the component (after the formatValue function)
   const getStatusStyling = (status) => {
@@ -776,11 +1040,11 @@ const allFieldNames = [
           }`}>
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 mb-4">
               <Link 
-                href="/approval"
+                href="/approver"
                 className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 hover:border-slate-400 w-fit"
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">Back to List</span>
+                <span className="hidden sm:inline">Back to Approval List</span>
                 <span className="sm:hidden">Back</span>
               </Link>
               
@@ -826,31 +1090,6 @@ const allFieldNames = [
                 </span>
                 {formatValue(customer.status_id, 'status')}
               </div>
-  
-              {(() => {
-                const statusName = customer?.status_relation?.status_name
-                const canAct = !['APPROVED','REJECTED','CANCELLED'].includes(statusName || '')
-                return canAct ? (
-                  <div className="flex items-center gap-2 sm:ml-auto">
-                    <Button
-                      onClick={() => setShowApproveConfirm(true)}
-                      className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 hover:border-emerald-700"
-                      title="Approve"
-                    >
-                      <Check className="h-4 w-4" />
-                      Approve
-                    </Button>
-                    <Button
-                      onClick={() => setShowRejectConfirm(true)}
-                      className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-red-600 hover:bg-red-700 text-white border-red-600 hover:border-red-700"
-                      title="Reject"
-                    >
-                      <X className="h-4 w-4" />
-                      Reject
-                    </Button>
-                  </div>
-                ) : null
-              })()}
             </div>
           </div>
   
@@ -871,6 +1110,7 @@ const allFieldNames = [
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   <InfoField label="Company" value={customer.company} type="select" required fieldName="company" {...infoFieldProps} />
                   <InfoField label="Invoice Name" value={customer.invoice_name} required fieldName="invoice_name" {...infoFieldProps} />
+                  <InfoField label="BP Code" value={customer.bp_code} fieldName="bp_code" {...infoFieldProps} />
                   <InfoField label="Business Style" value={customer.business_style} required fieldName="business_style" {...infoFieldProps} />
                   <InfoField label="Tax Identification Number (TIN)" value={customer.tin} type="tin" required fieldName="tin" {...infoFieldProps} />
                 </div>
@@ -1182,6 +1422,454 @@ const allFieldNames = [
               </div>
             </div>
           </div>
+
+          {/* Transaction History Section */}
+          <div className={`mt-6 rounded-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <div className={`p-4 sm:p-6 border-b ${
+              theme === 'dark' ? 'border-slate-700' : 'border-slate-200'
+            }`}>
+              <div className="flex items-center justify-between">
+                <h3 className={`text-lg font-semibold flex items-center gap-2 ${
+                  theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                }`}>
+                  <History className="h-5 w-5" />
+                  Transaction History
+                </h3>
+                <button
+                  onClick={() => setTransactionHistoryCollapsed(!transactionHistoryCollapsed)}
+                  className={`p-2 rounded transition-colors duration-200 ${
+                    theme === 'dark' 
+                      ? 'hover:bg-slate-700 text-slate-300' 
+                      : 'hover:bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {transactionHistoryCollapsed ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronUp className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {!transactionHistoryCollapsed && (
+              <div className="p-4 sm:p-6">
+                {transactionHistory.length === 0 ? (
+                  <div className={`p-4 rounded-lg ${
+                    theme === 'dark' 
+                      ? 'bg-blue-900/20 border border-blue-800 text-blue-300' 
+                      : 'bg-blue-50 border border-blue-200 text-blue-800'
+                  }`}>
+                    No transaction history recorded.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                    <table className={`w-full border-collapse ${
+                      theme === 'dark' ? 'text-slate-200' : 'text-slate-900'
+                    }`}>
+                      <thead>
+                        <tr className={`${
+                          theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
+                        } text-white`}>
+                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Step</th>
+                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Approver</th>
+                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Status</th>
+                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Date & Time</th>
+                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Remarks</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(() => {
+                          // Process transaction history to compact sequence 3 entries
+                          const sequenceNames = {
+                            1: 'Request Submission',
+                            2: 'Cost Center Approval',
+                            3: 'Accounting Review',
+                            4: 'Accounting Approval',
+                            5: 'Controller Review',
+                            6: 'Cashier Processing'
+                          }
+
+                          // Compact Accounting Review (sequence 3) to only one line per key status
+                          const lastIdxPerCat = {}
+                          for (let i = 0; i < transactionHistory.length; i++) {
+                            const row = transactionHistory[i]
+                            const seqTmp = parseInt(row.sequence || 0)
+                            if (seqTmp === 3) {
+                              const stText = String(row.new_status || '').trim().toUpperCase()
+                              let cat = null
+                              if (stText === 'DONE' || stText.includes('APPROVED')) {
+                                cat = 'APPROVED'
+                              } else if (stText.includes('WAITING FOR APPROVAL') || stText.includes('SUBMITTED') || stText.includes('SUBMIT')) {
+                                cat = 'WAITING_APPROVAL'
+                              } else if (stText.includes('RETURN TO REQUESTOR')) {
+                                cat = 'RETURN_REQUESTOR'
+                              } else if (stText.includes('RETURN TO APPROVER')) {
+                                cat = 'RETURN_APPROVER'
+                              } else if (stText.includes('DECLINED') || stText.includes('REJECTED')) {
+                                cat = 'DECLINED'
+                              }
+                              if (cat !== null) {
+                                lastIdxPerCat[cat] = i
+                              }
+                            }
+                          }
+
+                          const displayHistory = []
+                          for (let i = 0; i < transactionHistory.length; i++) {
+                            const row = transactionHistory[i]
+                            const seqTmp = parseInt(row.sequence || 0)
+                            if (seqTmp === 3) {
+                              const stText = String(row.new_status || '').trim().toUpperCase()
+                              let cat = null
+                              if (stText === 'DONE' || stText.includes('APPROVED')) {
+                                cat = 'APPROVED'
+                              } else if (stText.includes('WAITING FOR APPROVAL') || stText.includes('SUBMITTED') || stText.includes('SUBMIT')) {
+                                cat = 'WAITING_APPROVAL'
+                              } else if (stText.includes('RETURN TO REQUESTOR')) {
+                                cat = 'RETURN_REQUESTOR'
+                              } else if (stText.includes('RETURN TO APPROVER')) {
+                                cat = 'RETURN_APPROVER'
+                              } else if (stText.includes('DECLINED') || stText.includes('REJECTED')) {
+                                cat = 'DECLINED'
+                              }
+                              if (cat !== null) {
+                                if (lastIdxPerCat[cat] === i) {
+                                  displayHistory.push(row)
+                                }
+                              } else {
+                                displayHistory.push(row)
+                              }
+                            } else {
+                              displayHistory.push(row)
+                            }
+                          }
+
+                          let currentSequence = null
+                          return displayHistory.map((txn, idx) => {
+                            const sequence = parseInt(txn.sequence || 0)
+                            const status = txn.new_status || ''
+                            const actor = txn.actor_display_name || txn.actor_id || 'Unknown'
+                            const remarks = txn.remarks || ''
+                            const createdAt = txn.created_at || ''
+
+                            const showStepName = (currentSequence !== sequence)
+                            currentSequence = sequence
+
+                            // Determine status class
+                            let statusClass = theme === 'dark' 
+                              ? 'bg-slate-700 text-slate-300' 
+                              : 'bg-gray-100 text-gray-800'
+                            let statusText = String(status).trim()
+                            const statusUpperTx = statusText.toUpperCase()
+                            if (statusUpperTx.includes('APPROVED') || statusUpperTx === 'DONE') {
+                              statusClass = theme === 'dark'
+                                ? 'bg-green-900/30 text-green-300 border border-green-700'
+                                : 'bg-green-100 text-green-800'
+                            } else if (statusUpperTx.includes('SUBMITTED') || statusUpperTx.includes('SUBMIT')) {
+                              statusClass = theme === 'dark'
+                                ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                                : 'bg-blue-100 text-blue-800'
+                            } else if (statusUpperTx.includes('DECLINED') || statusUpperTx.includes('REJECTED')) {
+                              statusClass = theme === 'dark'
+                                ? 'bg-red-900/30 text-red-300 border border-red-700'
+                                : 'bg-red-100 text-red-800'
+                            } else if (statusUpperTx.includes('RETURN')) {
+                              statusClass = theme === 'dark'
+                                ? 'bg-yellow-900/30 text-yellow-300 border border-yellow-700'
+                                : 'bg-yellow-100 text-yellow-800'
+                            } else if (statusUpperTx.includes('WAITING FOR APPROVAL')) {
+                              statusClass = theme === 'dark'
+                                ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                                : 'bg-blue-100 text-blue-800'
+                            } else if (statusUpperTx.includes('SKIPPED')) {
+                              statusClass = theme === 'dark'
+                                ? 'bg-slate-700 text-slate-400'
+                                : 'bg-gray-100 text-gray-800'
+                            }
+
+                            // Format remarks
+                            let remarksDisplay = String(remarks).trim()
+                            if (!remarksDisplay) {
+                              const eventName = txn.event ? String(txn.event).trim().toUpperCase() : ''
+                              if (statusUpperTx.includes('WAITING FOR APPROVAL')) {
+                                remarksDisplay = 'Waiting for approval'
+                              } else if (statusUpperTx.includes('SUBMITTED') || statusUpperTx.includes('SUBMIT')) {
+                                remarksDisplay = 'Submitted'
+                              } else if (statusUpperTx.includes('APPROVED') || statusUpperTx === 'DONE') {
+                                remarksDisplay = 'Approved'
+                              } else if (statusUpperTx.includes('RETURN TO APPROVER')) {
+                                remarksDisplay = 'Returned to previous approver'
+                              } else if (statusUpperTx.includes('RETURN TO REQUESTOR')) {
+                                remarksDisplay = 'Returned to requestor'
+                              } else if (statusUpperTx.includes('DECLINED') || statusUpperTx.includes('REJECTED')) {
+                                remarksDisplay = 'Declined'
+                              } else if (statusUpperTx.includes('CANCELLED')) {
+                                remarksDisplay = 'Cancelled'
+                              } else if (statusUpperTx.includes('SKIPPED')) {
+                                remarksDisplay = 'Skipped due to parallel approval'
+                              } else if (eventName.includes('SEQUENCE_CREATION') || eventName.includes('SEQUENCE')) {
+                                remarksDisplay = 'Sequence created automatically'
+                              } else if (eventName === 'INSERT') {
+                                remarksDisplay = 'Process created'
+                              } else if (eventName === 'UPDATE') {
+                                remarksDisplay = 'Process updated'
+                              } else {
+                                remarksDisplay = 'No remarks'
+                              }
+                            }
+
+                            // Format date
+                            let dateDisplay = 'N/A'
+                            if (createdAt) {
+                              try {
+                                const date = new Date(createdAt)
+                                if (!isNaN(date.getTime())) {
+                                  dateDisplay = date.toLocaleString('en-US', {
+                                    month: '2-digit',
+                                    day: '2-digit',
+                                    year: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: true
+                                  })
+                                }
+                              } catch (e) {
+                                console.error('Date parsing error:', e)
+                              }
+                            }
+
+                            return (
+                              <tr 
+                                key={idx} 
+                                className={`${
+                                  theme === 'dark' 
+                                    ? 'border-b border-slate-700 hover:bg-slate-700/50' 
+                                    : 'border-b border-slate-200 hover:bg-slate-50'
+                                }`}
+                              >
+                                <td className={`px-4 py-3 border ${
+                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                                }`}>
+                                  {showStepName && (
+                                    <strong>{sequenceNames[sequence] || `Step ${sequence}`}</strong>
+                                  )}
+                                </td>
+                                <td className={`px-4 py-3 border ${
+                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                                }`}>
+                                  <strong>{actor}</strong>
+                                </td>
+                                <td className={`px-4 py-3 border ${
+                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                                }`}>
+                                  <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${statusClass}`}>
+                                    {statusText}
+                                  </span>
+                                </td>
+                                <td className={`px-4 py-3 border ${
+                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                                }`}>{dateDisplay}</td>
+                                <td className={`px-4 py-3 border ${
+                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                                }`}>{remarksDisplay}</td>
+                              </tr>
+                            )
+                          })
+                        })()}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Approvers (Workflow) Section */}
+          <div className={`mt-6 rounded-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <div className={`p-4 sm:p-6 border-b ${
+              theme === 'dark' ? 'border-slate-700' : 'border-slate-200'
+            }`}>
+              <div className="flex items-center justify-between">
+                <h3 className={`text-lg font-semibold flex items-center gap-2 ${
+                  theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                }`}>
+                  <Users className="h-5 w-5" />
+                  Approvers
+                </h3>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-6">
+              {Object.keys(approverSteps).length === 0 ? (
+                <div className={`p-4 rounded-lg ${
+                  theme === 'dark' 
+                    ? 'bg-blue-900/20 border border-blue-800 text-blue-300' 
+                    : 'bg-blue-50 border border-blue-200 text-blue-800'
+                }`}>
+                  No approvers assigned.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                  {Object.keys(approverSteps)
+                    .sort((a, b) => parseInt(a) - parseInt(b))
+                    .map((seq) => {
+                      const actors = approverSteps[seq]
+                      const isParallelGroup = actors.length > 1 && actors[0]?.is_parallel
+
+                      // For parallel-one-approval steps, when any approver already acted,
+                      // only show the approver who acted (hide peers that are skipped/pending).
+                      let actorsToRender = actors
+                      if (isParallelGroup) {
+                        const note = actors[0]?.note || ''
+                        const oneApprovalOnly = note.toLowerCase().includes('one approval only') || 
+                                               note.toLowerCase().includes('one approval')
+                        if (oneApprovalOnly) {
+                          let strongActed = false
+                          const actedKeys = {}
+                          actors.forEach((a0) => {
+                            const k0 = `${seq}|${String(a0.actor_id).trim()}|${String(a0.action).trim()}`
+                            const st0 = processStatus[k0] ? String(processStatus[k0]).trim().toUpperCase() : ''
+                            if (st0 && st0 !== 'WAITING FOR APPROVAL' && st0 !== 'SUBMITTED' && st0 !== 'SUBMIT') {
+                              if (st0.includes('SKIPPED')) return
+                              if (st0.includes('APPROVED') || st0.includes('DECLINED') || st0.includes('RETURN') || st0.includes('CANCEL')) {
+                                strongActed = true
+                                actedKeys[k0] = true
+                              }
+                            }
+                          })
+                          if (strongActed) {
+                            const filtered = actors.filter((a1) => {
+                              const k1 = `${seq}|${String(a1.actor_id).trim()}|${String(a1.action).trim()}`
+                              return actedKeys[k1]
+                            })
+                            if (filtered.length > 0) {
+                              actorsToRender = filtered
+                            }
+                          }
+                        }
+                      }
+
+                      return (
+                        <div key={seq} className="text-center">
+                          {actorsToRender.map((a, actorIdx) => {
+                            const key = `${seq}|${String(a.actor_id).trim()}|${String(a.action).trim()}`
+                            const status = processStatus[key] || ''
+
+                            const actorLabel = parseInt(seq) >= 2 
+                              ? String(a.actor_id).toUpperCase() // TODO: Resolve actor fullname via API
+                              : String(a.actor_id)
+
+                            const isActiveSeq = parseInt(seq) === activeSequence
+                            const statusUpper = String(status).trim().toUpperCase()
+                            const isPending = !status || statusUpper === 'WAITING FOR APPROVAL' || 
+                                            statusUpper === 'SUBMITTED' || statusUpper === 'SUBMIT'
+
+                            // Status badge helper
+                            const getStatusBadge = (statusValue) => {
+                              const st = String(statusValue || '').trim().toUpperCase()
+                              let badgeClass = theme === 'dark'
+                                ? 'bg-slate-700 text-slate-300'
+                                : 'bg-gray-100 text-gray-800'
+                              let badgeText = statusValue || 'Pending'
+                              
+                              if (st.includes('APPROVED') || st === 'DONE') {
+                                badgeClass = theme === 'dark'
+                                  ? 'bg-green-900/30 text-green-300 border border-green-700'
+                                  : 'bg-green-100 text-green-800'
+                              } else if (st.includes('SUBMITTED') || st.includes('SUBMIT')) {
+                                badgeClass = theme === 'dark'
+                                  ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                                  : 'bg-blue-100 text-blue-800'
+                              } else if (st.includes('DECLINED') || st.includes('REJECTED')) {
+                                badgeClass = theme === 'dark'
+                                  ? 'bg-red-900/30 text-red-300 border border-red-700'
+                                  : 'bg-red-100 text-red-800'
+                              } else if (st.includes('RETURN')) {
+                                badgeClass = theme === 'dark'
+                                  ? 'bg-yellow-900/30 text-yellow-300 border border-yellow-700'
+                                  : 'bg-yellow-100 text-yellow-800'
+                              } else if (st.includes('WAITING FOR APPROVAL')) {
+                                badgeClass = theme === 'dark'
+                                  ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                                  : 'bg-blue-100 text-blue-800'
+                              } else if (st.includes('SKIPPED')) {
+                                badgeClass = theme === 'dark'
+                                  ? 'bg-slate-700 text-slate-400'
+                                  : 'bg-gray-100 text-gray-800'
+                              }
+
+                              return (
+                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${badgeClass}`}>
+                                  {badgeText}
+                                </span>
+                              )
+                            }
+
+                            return (
+                              <div key={actorIdx} className="mb-3">
+                                <div className={`text-xs h-4 overflow-hidden text-ellipsis whitespace-nowrap ${
+                                  theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                                }`}>
+                                  {actorLabel}
+                                </div>
+                                <div className={`border-b w-3/4 mx-auto my-1.5 ${
+                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                                }`}></div>
+                                <div className={`text-xs ${
+                                  theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                                }`}>
+                                  {String(a.action).replace(/_/g, ' ')}
+                                </div>
+                                <div className="mt-1.5">
+                                  {getStatusBadge(status)}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )
+                    })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Action Buttons Section */}
+          {(() => {
+            const statusName = customer?.status_relation?.status_name
+            const canAct = !['APPROVED','REJECTED','CANCELLED'].includes(statusName || '')
+            return canAct ? (
+              <div className={`mt-6 rounded-lg transition-colors duration-200 ${
+                theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+              }`}>
+                <div className="p-4 sm:p-6">
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+                    <Button
+                      onClick={() => setShowApproveConfirm(true)}
+                      className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 hover:border-emerald-700 w-full sm:w-auto"
+                      title="Approve"
+                    >
+                      <Check className="h-5 w-5" />
+                      Approve
+                    </Button>
+                    <Button
+                      onClick={() => setShowRejectConfirm(true)}
+                      className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-red-600 hover:bg-red-700 text-white border-red-600 hover:border-red-700 w-full sm:w-auto"
+                      title="Reject"
+                    >
+                      <X className="h-5 w-5" />
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : null
+          })()}
         </div>
       </div>
 

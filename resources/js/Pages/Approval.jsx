@@ -73,7 +73,8 @@ export default function Customers({ auth, customers, pagination }) {
   const statusTabs = [
     { key: 1, label: 'Pending', count: 0 },
     { key: 3, label: 'Approved', count: 0 },
-    { key: 4, label: 'Rejected', count: 0 }
+    { key: 4, label: 'Rejected', count: 0 },
+    { key: 'bp_codes', label: 'BP Codes', count: 0 }
   ]
 
   // Calculate counts for each status
@@ -86,12 +87,20 @@ export default function Customers({ auth, customers, pagination }) {
       counts[statusId] = (counts[statusId] || 0) + 1
     })
     
+    // Count BP Codes (customers with bp_code populated)
+    counts['bp_codes'] = customers.filter(customer => customer.bp_code).length
+    
     return counts
   }, [customers])
 
   // Filter customers based on active tab (status_id)
   const filteredCustomers = useMemo(() => {
     if (!customers) return []
+    
+    // Filter BP Codes (customers with bp_code populated)
+    if (activeTab === 'bp_codes') {
+      return customers.filter(customer => customer.bp_code)
+    }
     
     return customers.filter(customer => {
       const statusId = customer.status_id || 1 // Default to NEW (id: 1) if no status
@@ -339,6 +348,11 @@ export default function Customers({ auth, customers, pagination }) {
                   <TableHead className={`font-semibold transition-colors duration-200 ${
                     theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
                   }`}>Doc ID</TableHead>
+                  {activeTab === 'bp_codes' && (
+                    <TableHead className={`font-semibold transition-colors duration-200 ${
+                      theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                    }`}>BP Code</TableHead>
+                  )}
                   <TableHead className={`font-semibold transition-colors duration-200 ${
                     theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
                   }`}>Company</TableHead>
@@ -354,6 +368,9 @@ export default function Customers({ auth, customers, pagination }) {
                   <TableHead className={`font-semibold transition-colors duration-200 ${
                     theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
                   }`}>Date Created</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Created By</TableHead>
                   <TableHead className={`w-[50px] font-semibold transition-colors duration-200 ${
                     theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
                   }`}>View</TableHead>
@@ -372,6 +389,13 @@ export default function Customers({ auth, customers, pagination }) {
                         }`}>{formatValue(customer.doc_id)}</span>
                       </div>
                     </TableCell>
+                    {activeTab === 'bp_codes' && (
+                      <TableCell>
+                        <span className={`font-medium transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>{formatValue(customer.bp_code)}</span>
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 bg-slate-700 rounded-lg flex items-center justify-center">
@@ -422,6 +446,11 @@ export default function Customers({ auth, customers, pagination }) {
                       theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
                     }`}>
                       {formatDate(customer.created_at)}
+                    </TableCell>
+                    <TableCell className={`text-sm transition-colors duration-200 ${
+                      theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                    }`}>
+                      {formatValue(customer.created_by)}
                     </TableCell>
                     <TableCell>
                       <Button 
