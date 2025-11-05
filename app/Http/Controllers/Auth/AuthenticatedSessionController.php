@@ -58,7 +58,8 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        // Use relative route to respect sub-path deployments
+        return redirect()->to(route('login', [], false));
     }
 
     /**

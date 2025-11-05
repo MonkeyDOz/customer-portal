@@ -120,7 +120,7 @@ class ModuleSeeder extends Seeder
             [
                 'name' => 'Role Management',
                 'path' => '/role-management',
-                'category' => 'User Management',
+                'category' => 'User Access Management',
                 'order' => 32,
                 'index_path' => '',
                 'created_date' => '2016-11-25 00:00:00'

@@ -6,6 +6,7 @@ use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\DropdownController;
 use App\Http\Controllers\FinancialRequestController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\BillingInfoController;
 // ADD MISSING CONTROLLER IMPORTS
 use App\Http\Controllers\CustomerDocumentController;
 use App\Http\Controllers\GeneralInfoController;
@@ -14,12 +15,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
+    return redirect()->route('login');
 });
 
 
@@ -109,6 +105,13 @@ Route::middleware(['auth'])->group(function () {
     // Financial Request Print/Download API routes
     Route::get('/api/financial-requests/print', [FinancialRequestController::class, 'print'])->middleware('permission:disbursement.view')->name('financial-requests.print');
     Route::get('/api/financial-requests/download', [FinancialRequestController::class, 'download'])->middleware('permission:disbursement.view')->name('financial-requests.download');
+
+    // billing-info routes
+    Route::get('/billing-info', [BillingInfoController::class, 'index'])->middleware('permission:billing-info.view')->name('billing-info.index');
+    Route::post('/billing-info/upload', [BillingInfoController::class, 'upload'])->middleware('permission:billing-info.create')->name('billing-info.upload');
+    Route::get('/billing-info/{id}', [BillingInfoController::class, 'show'])->middleware('permission:billing-info.view')->name('billing-info.show');
+    Route::get('/billing-info/{id}/print', [BillingInfoController::class, 'print'])->middleware('permission:billing-info.view')->name('billing-info.print');
+    Route::get('/billing-info/{id}/download', [BillingInfoController::class, 'download'])->middleware('permission:billing-info.view')->name('billing-info.download');
     
     Route::get('/settings', function () {
         return Inertia::render('Settings');
