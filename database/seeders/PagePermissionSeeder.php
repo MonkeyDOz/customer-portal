@@ -41,18 +41,56 @@ class PagePermissionSeeder extends Seeder
         // Create permissions only for existing modules
         $this->command->info('Creating permissions for ' . $modules->count() . ' modules...');
         
+        // Special handling for Orders category modules with specific descriptions
+        $ordersModulePermissions = [
+            'Customer Approval' => [
+                'Create' => 'Approval of Customer Request',
+                'View' => 'Display of Customer Request',
+                'Edit' => 'Edit of Customer Request',
+                'Delete' => 'Delete of Customer Request',
+            ],
+            'Order Slip' => [
+                'Create' => 'Create of Order Slip',
+                'View' => 'Display of Order Slip',
+                'Edit' => 'Edit of Order Slip',
+                'Delete' => 'Delete of Order Slip',
+            ],
+            'Order Approval' => [
+                'Create' => 'Create of Order Approval',
+                'View' => 'Display of Order Approval',
+                'Edit' => 'Edit of Order Approval',
+                'Delete' => 'Delete of Order Approval',
+            ],
+        ];
+
         foreach ($modules as $module) {
             $this->command->info("Creating permissions for module: {$module->modulename}");
             
+            // Check if this module needs special permission descriptions
+            $hasSpecialPermissions = isset($ordersModulePermissions[$module->modulename]);
+            
             foreach ($standardActions as $action) {
-                $perm = $this->createPermission([
-                    'permissionname' => $module->modulename.' - '.$action,
-                    'permissiondescription' => $action.' '.$module->modulename,
-                    'moduleid' => $module->id,
-                    'statid' => 1,
-                    'datecreated' => $now,
-                    'createdby_userid' => 1,
-                ]);
+                if ($hasSpecialPermissions) {
+                    // Use special descriptions and set moduleid to null for Orders modules
+                    $perm = $this->createPermission([
+                        'permissionname' => $module->modulename.' - '.$action,
+                        'permissiondescription' => $ordersModulePermissions[$module->modulename][$action],
+                        'moduleid' => null,
+                        'statid' => 1,
+                        'datecreated' => '2025-10-30 02:26:40',
+                        'createdby_userid' => 1,
+                    ]);
+                } else {
+                    // Use standard pattern for other modules
+                    $perm = $this->createPermission([
+                        'permissionname' => $module->modulename.' - '.$action,
+                        'permissiondescription' => $action.' '.$module->modulename,
+                        'moduleid' => $module->id,
+                        'statid' => 1,
+                        'datecreated' => $now,
+                        'createdby_userid' => 1,
+                    ]);
+                }
                 $createdPermissionIds[$perm->id] = true;
             }
         }

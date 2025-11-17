@@ -27,6 +27,7 @@ class ModuleSeeder extends Seeder
             ['name' => 'User Access Management', 'order' => 8],
             ['name' => 'Dashboard', 'order' => 9],
             ['name' => 'Permission Management', 'order' => 11],
+            ['name' => 'Orders', 'order' => 12, 'logo' => 'menu-icon fa fa-desktop', 'created_date' => '2025-10-20 06:39:12'],
         ];
 
         $categoryByName = [];
@@ -36,9 +37,9 @@ class ModuleSeeder extends Seeder
                 [
                     'statid' => 1,
                     'modulecategoryorderno' => $cat['order'],
-                    'datecreated' => $now,
+                    'datecreated' => isset($cat['created_date']) ? $cat['created_date'] : $now,
                     'createdby_userid' => 1,
-                    'modulecategorylogo' => '',
+                    'modulecategorylogo' => isset($cat['logo']) ? $cat['logo'] : '',
                 ]
             );
             $categoryByName[$cat['name']] = $category;
@@ -155,6 +156,35 @@ class ModuleSeeder extends Seeder
                 'index_path' => '',
                 'created_date' => '2025-10-08 00:00:00'
             ],
+            
+            // Orders Category Modules
+            [
+                'name' => 'Customer Approval',
+                'path' => '/customer-approval',
+                'category' => 'Orders',
+                'order' => 7,
+                'index_path' => 'customer-approval/',
+                'module_path' => 'customer-approval/',
+                'created_date' => '2025-10-30 10:20:46'
+            ],
+            [
+                'name' => 'Order Slip',
+                'path' => '/order-slip',
+                'category' => 'Orders',
+                'order' => 7,
+                'index_path' => 'order-slip/',
+                'module_path' => 'order-slip/',
+                'created_date' => '2025-10-30 10:20:46'
+            ],
+            [
+                'name' => 'Order Approval',
+                'path' => '/order-approval',
+                'category' => 'Orders',
+                'order' => 7,
+                'index_path' => 'order-approval/',
+                'module_path' => 'order-approval/',
+                'created_date' => '2025-10-30 10:20:46'
+            ],
         ];
 
         // Create modules
@@ -171,7 +201,7 @@ class ModuleSeeder extends Seeder
                     'datecreated' => $moduleData['created_date'],
                     'createdby_userid' => 1,
                     'modulepath_index' => $moduleData['index_path'],
-                    'modulepath_module' => '',
+                    'modulepath_module' => isset($moduleData['module_path']) ? $moduleData['module_path'] : '',
                     'secondlevel' => 0,
                     'firstlevel' => 0,
                     'usergroupmasterid' => 0,

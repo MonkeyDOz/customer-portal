@@ -7,6 +7,7 @@ use App\Models\GeneralInfo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
+use App\Services\WorkflowService;
 
 class GeneralInfoController extends Controller
 {
@@ -35,6 +36,22 @@ class GeneralInfoController extends Controller
                 // Set date_created separately
                 $generalInfo->date_created = now();
                 $generalInfo->save();
+
+                // Initialize workflow for CSTMR using generated doc_id
+                try {
+                    /** @var WorkflowService $workflow */
+                    $workflow = app()->make(WorkflowService::class);
+                    $workflow->initializeWorkflow(
+                        'CSTMR',
+                        (string)$data['doc_id'],
+                        (string)($data['company'] ?? ''),
+                        (string)($data['division'] ?? ''),
+                        (string)($data['created_by'] ?? (auth()->user()->display_name ?? 'System'))
+                    );
+                } catch (\Throwable $e) {
+                    // Do not fail the main transaction on workflow init; log for investigation
+                    \Log::error('Failed to initialize CSTMR workflow: '.$e->getMessage());
+                }
 
                 return response()->json([
                     'success' => true,

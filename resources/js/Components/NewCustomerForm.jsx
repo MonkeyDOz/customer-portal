@@ -764,7 +764,7 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
                           </FormControl>
                           <SelectContent>
                             {companies.map((company) => (
-                              <SelectItem key={company.id} value={company.name}>
+                              <SelectItem key={company.id} value={company.code || company.name}>
                                 {company.name}
                               </SelectItem>
                             ))}

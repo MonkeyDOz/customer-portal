@@ -20,55 +20,21 @@ import {
   Users
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import NewCustomerForm from '@/Components/NewCustomerForm'
 import NewPartyForm from '@/Components/NewPartyForm'
 
-// Sample data - replace with actual data from your backend
-const sampleCustomers = [
-  {
-    id: 1,
-    customerCode: "CUST001",
-    companyName: "Acme Corporation",
-    contactPerson: "John Smith",
-    email: "john.smith@acme.com",
-    phone: "+1 (555) 123-4567",
-    address: "123 Business St, New York, NY 10001",
-    status: "Active",
-    shipToParties: 3,
-    createdAt: "2024-01-15"
-  },
-  {
-    id: 2,
-    customerCode: "CUST002", 
-    companyName: "Tech Solutions Inc",
-    contactPerson: "Sarah Johnson",
-    email: "sarah.j@techsolutions.com",
-    phone: "+1 (555) 987-6543",
-    address: "456 Innovation Ave, San Francisco, CA 94105",
-    status: "Active",
-    shipToParties: 2,
-    createdAt: "2024-01-20"
-  },
-  {
-    id: 3,
-    customerCode: "CUST003",
-    companyName: "Global Enterprises",
-    contactPerson: "Michael Brown",
-    email: "m.brown@globalent.com",
-    phone: "+1 (555) 456-7890",
-    address: "789 Corporate Blvd, Chicago, IL 60601",
-    status: "Inactive",
-    shipToParties: 1,
-    createdAt: "2024-01-25"
-  }
-]
-
-export default function Customers({ auth }) {
+export default function Customers({ auth, customers: initialCustomers = [], pagination }) {
   const { theme } = useTheme()
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false)
   const [showNewPartyForm, setShowNewPartyForm] = useState(false)
-  const [customers, setCustomers] = useState(sampleCustomers)
+  // Use customers from backend (filtered by created_by) or empty array
+  const [customers, setCustomers] = useState(initialCustomers || [])
+
+  // Update customers when prop changes (e.g., after refresh or navigation)
+  useEffect(() => {
+    setCustomers(initialCustomers || [])
+  }, [initialCustomers])
 
   const handleCreateCustomer = async (customerData) => {
     // In a real app, this would make an API call

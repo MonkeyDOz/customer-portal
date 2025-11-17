@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Link } from '@inertiajs/react'
+import { Link, usePage } from '@inertiajs/react'
 import { Button } from "@/Components/ui/button"
 import { 
   Building2, 
@@ -28,7 +28,8 @@ import {
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Components/ui/tooltip'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/Components/ui/dialog'
+import api from '@/lib/api'
 import { 
   AlertDialog, 
   AlertDialogAction, 
@@ -174,6 +175,8 @@ const InfoField = ({
 
 export default function ViewCustomerDetails({ customer }) {
   const { theme } = useTheme()
+  const { props } = usePage()
+  const currentUser = props.auth?.user
   const [showOptionalAddress, setShowOptionalAddress] = useState(false)
   const [showOptionalBillingAddress, setShowOptionalBillingAddress] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
@@ -186,11 +189,14 @@ export default function ViewCustomerDetails({ customer }) {
   const [copied, setCopied] = useState(false)
   const [transactionHistoryCollapsed, setTransactionHistoryCollapsed] = useState(false)
   const [transactionHistory, setTransactionHistory] = useState([])
+  const [auditTrail, setAuditTrail] = useState([])
   const [approverSteps, setApproverSteps] = useState({})
   const [processStatus, setProcessStatus] = useState({})
   const [activeSequence, setActiveSequence] = useState(null)
   const [sequence1Status, setSequence1Status] = useState('')
   const [sequence2Approved, setSequence2Approved] = useState(false)
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
+  const [submitRemarks, setSubmitRemarks] = useState('')
 
     // Map fieldName -> tbl_attachment_type.doc_ref_number
     const fieldToAttachmentType = {
@@ -298,9 +304,9 @@ const allFieldNames = [
       const loadDocs = async () => {
         if (!customer?.doc_id) return
         try {
-          const res = await fetch(`/api/customer-documents/by-doc?doc_id=${encodeURIComponent(customer.doc_id)}`)
-          if (!res.ok) return
-          const docs = await res.json()
+          const { data: docs } = await api.get('/api/customer-documents/by-doc', {
+            params: { doc_id: customer.doc_id }
+          })
           const map = {}
           for (const d of docs) {
             if (d?.attachment_type) {
@@ -319,194 +325,28 @@ const allFieldNames = [
     }, [customer?.doc_id])
 
     // Load transaction history and approvers workflow data
-    // TODO: Replace with actual API endpoint when ready
-    // Expected API response structure:
-    // {
-    //   transactionHistory: [
-    //     { sequence: number, actor_id: string, actor_display_name?: string, new_status: string, remarks?: string, created_at: string, event?: string }
-    //   ],
-    //   approverSteps: {
-    //     [sequence: string]: [
-    //       { actor_id: string, action: string, is_parallel?: boolean, note?: string }
-    //     ]
-    //   },
-    //   processStatus: {
-    //     [key: string]: string // key format: "sequence|actor_id|action"
-    //   },
-    //   activeSequence: number,
-    //   sequence1Status: string,
-    //   sequence2Approved: boolean
-    // }
     useEffect(() => {
       const loadWorkflowData = async () => {
         if (!customer?.id && !customer?.doc_id) return
         try {
-          // TODO: Replace with actual API endpoint
-          // const res = await fetch(`/api/customer-workflow/${customer.id || customer.doc_id}`)
-          // if (!res.ok) return
-          // const data = await res.json()
-          // setTransactionHistory(data.transactionHistory || [])
-          // setApproverSteps(data.approverSteps || {})
-          // setProcessStatus(data.processStatus || {})
-          // setActiveSequence(data.activeSequence || null)
-          // setSequence1Status(data.sequence1Status || '')
-          // setSequence2Approved(data.sequence2Approved || false)
-
-          // Static mock data for preview
-          const mockTransactionHistory = [
-            {
-              sequence: 1,
-              actor_id: 'john.doe',
-              actor_display_name: 'John Doe',
-              new_status: 'Waiting for Approval',
-              remarks: '',
-              created_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'INSERT'
-            },
-            {
-              sequence: 1,
-              actor_id: 'john.doe',
-              actor_display_name: 'John Doe',
-              new_status: 'Submitted',
-              remarks: 'Request submitted for approval',
-              created_at: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 2,
-              actor_id: 'jane.smith',
-              actor_display_name: 'Jane Smith',
-              new_status: 'Approved',
-              remarks: 'Approved by cost center manager',
-              created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer1',
-              actor_display_name: 'Accounting Reviewer 1',
-              new_status: 'Waiting for Approval',
-              remarks: '',
-              created_at: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer2',
-              actor_display_name: 'Accounting Reviewer 2',
-              new_status: 'Waiting for Approval',
-              remarks: '',
-              created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer1',
-              actor_display_name: 'Accounting Reviewer 1',
-              new_status: 'Return to Requestor',
-              remarks: 'Additional documentation required',
-              created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 1,
-              actor_id: 'john.doe',
-              actor_display_name: 'John Doe',
-              new_status: 'Waiting for Approval',
-              remarks: 'Resubmitted with updated documents',
-              created_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer1',
-              actor_display_name: 'Accounting Reviewer 1',
-              new_status: 'Approved',
-              remarks: 'Documents verified and approved',
-              created_at: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 4,
-              actor_id: 'accounting.manager',
-              actor_display_name: 'Accounting Manager',
-              new_status: 'Approved',
-              remarks: 'Final approval granted',
-              created_at: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            }
-          ]
-
-          const mockApproverSteps = {
-            '1': [
-              {
-                actor_id: 'john.doe',
-                action: 'REQUESTOR',
-                is_parallel: false
-              }
-            ],
-            '2': [
-              {
-                actor_id: 'jane.smith',
-                action: 'APPROVER',
-                is_parallel: false
-              }
-            ],
-            '3': [
-              {
-                actor_id: 'accounting.reviewer1',
-                action: 'REVIEWER',
-                is_parallel: true,
-                note: 'One approval only'
-              },
-              {
-                actor_id: 'accounting.reviewer2',
-                action: 'REVIEWER',
-                is_parallel: true,
-                note: 'One approval only'
-              }
-            ],
-            '4': [
-              {
-                actor_id: 'accounting.manager',
-                action: 'APPROVER',
-                is_parallel: false
-              }
-            ],
-            '5': [
-              {
-                actor_id: 'controller.user',
-                action: 'REVIEWER',
-                is_parallel: false
-              }
-            ],
-            '6': [
-              {
-                actor_id: 'cashier.user',
-                action: 'PROCESSOR',
-                is_parallel: false
-              }
-            ]
-          }
-
-          const mockProcessStatus = {
-            '1|john.doe|REQUESTOR': 'Waiting for Approval',
-            '2|jane.smith|APPROVER': 'Approved',
-            '3|accounting.reviewer1|REVIEWER': 'Approved',
-            '3|accounting.reviewer2|REVIEWER': 'SKIPPED',
-            '4|accounting.manager|APPROVER': 'Approved',
-            '5|controller.user|REVIEWER': 'Waiting for Approval',
-            '6|cashier.user|PROCESSOR': 'Waiting for Approval'
-          }
-
-          setTransactionHistory(mockTransactionHistory)
-          setApproverSteps(mockApproverSteps)
-          setProcessStatus(mockProcessStatus)
-          setActiveSequence(5)
-          setSequence1Status('Waiting for Approval')
-          setSequence2Approved(true)
-        } catch (e) {
-          console.error('Failed to load workflow data', e)
+          // Fetch real transaction history and approvers from backend
+          const { data } = await api.get(`/api/customer-workflow/${encodeURIComponent(customer.doc_id)}`)
+            setTransactionHistory(Array.isArray(data?.transactionHistory) ? data.transactionHistory : [])
+            setAuditTrail(Array.isArray(data?.auditTrail) ? data.auditTrail : [])
+            setApproverSteps(data?.approverSteps || {})
+            setProcessStatus(data?.processStatus || {})
+            setActiveSequence(data?.activeSequence ?? null)
+            setSequence1Status(data?.sequence1Status || '')
+            setSequence2Approved(data?.sequence2Approved || false)
+          } catch (e) {
+            // If API fails, set empty defaults
+            setTransactionHistory([])
+          setAuditTrail([])
+            setApproverSteps({})
+            setProcessStatus({})
+            setActiveSequence(null)
+            setSequence1Status('')
+            setSequence2Approved(false)
         }
       }
       loadWorkflowData()
@@ -796,16 +636,9 @@ const allFieldNames = [
           if (docId) form.append('doc_id', docId)
           form.append('file', editedVal)
   
-          const res = await fetch('/api/customer-documents/upload', {
-            method: 'POST',
-            body: form,
-            credentials: 'same-origin',
-            headers: {
-              'X-CSRF-TOKEN': csrfToken || '',
-              'X-Requested-With': 'XMLHttpRequest',
-            },
+          const { data: uploaded } = await api.post('/api/customer-documents/upload', form, {
+            headers: { 'Content-Type': 'multipart/form-data' },
           })
-          const uploaded = await res.json()
           payload[field] = uploaded?.id ?? null
         } else {
           // keep existing doc id (if any)
@@ -849,20 +682,7 @@ const allFieldNames = [
       }
   
       // 3) Persist
-      const updateRes = await fetch(`/api/general-info/${customer.id}`, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrfToken || '',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify(payload),
-      })
-      if (!updateRes.ok) {
-        const err = await updateRes.text().catch(() => '')
-        throw new Error(`Update failed: ${err || updateRes.status}`)
-      }
+      await api.put(`/api/general-info/${customer.id}`, payload)
   
       setIsEditing(false)
       setEditedData({})
@@ -878,35 +698,125 @@ const allFieldNames = [
     setEditedData({})
   }, [])
 
+  // Check if current user is the requestor (sequence 1)
+  // Strictly matches username from sys_usertb with actor_id from workflow
+  const isCurrentUserRequestor = useCallback(() => {
+    if (!approverSteps['1'] || !currentUser) return false
+    
+    // Only use username from sys_usertb - strict match required
+    const currentUsername = String(currentUser.username || '').trim()
+    if (!currentUsername) return false
+    
+    const requestors = approverSteps['1']
+
+    return requestors.some(requestor => {
+      const actorId = String(requestor.actor_id || '').trim()
+      // Case-insensitive exact match: username must match actor_id
+      return actorId && currentUsername.toLowerCase() === actorId.toLowerCase()
+    })
+  }, [currentUser, approverSteps])
+  
+  // Get requestor info for sequence 1
+  const getRequestorInfo = useCallback(() => {
+    if (!approverSteps['1'] || !currentUser) return null
+    
+    // Only use username from sys_usertb - strict match required
+    const currentUsername = String(currentUser.username || '').trim()
+    if (!currentUsername) return null
+    
+    const requestors = approverSteps['1']
+
+    for (const requestor of requestors) {
+      const actorId = String(requestor.actor_id || '').trim()
+      // Case-insensitive exact match: username must match actor_id
+      if (actorId && currentUsername.toLowerCase() === actorId.toLowerCase()) {
+        return requestor
+      }
+    }
+    return null
+  }, [currentUser, approverSteps])
+
+  // Check if can edit (sequence 1, status allows editing, and user is requestor)
+  const canEdit = useCallback(() => {
+    const statusName = customer?.status_relation?.status_name
+    if (['APPROVED', 'REJECTED', 'CANCELLED'].includes(statusName || '')) return false
+    if (customer?.bp_code) return false
+    // Can edit if sequence 1 is active and user is the requestor, or if status is NEW/ONGOING
+    if (activeSequence === 1 && isCurrentUserRequestor()) return true
+    if (statusName === 'NEW' || statusName === 'ONGOING') return true
+    return false
+  }, [customer, activeSequence, isCurrentUserRequestor])
+
+  // Check if can cancel (sequence 1, user is requestor, status allows)
+  const canCancel = useCallback(() => {
+    const statusName = customer?.status_relation?.status_name
+    if (['APPROVED', 'REJECTED', 'CANCELLED'].includes(statusName || '')) return false
+    // Can cancel if sequence 1 is active and user is the requestor
+    return activeSequence === 1 && isCurrentUserRequestor()
+  }, [customer, activeSequence, isCurrentUserRequestor])
+
   const handleCancelCustomer = useCallback(() => {
     setCancelModalOpen(true)
   }, [])
 
+  const handleSubmit = useCallback(() => {
+    setShowSubmitConfirm(true)
+  }, [])
+
+  const confirmSubmit = useCallback(async () => {
+    try {
+      // Get requestor info from sequence 1
+      const requestorInfo = getRequestorInfo()
+      if (!requestorInfo || !customer?.doc_id) {
+        alert('Unable to submit: Requestor information not found')
+        return
+      }
+
+      await api.post('/api/workflow/action', {
+        doc_type: 'CSTMR',
+        doc_number: customer.doc_id,
+        sequence: 1,
+        actor_id: requestorInfo.actor_id,
+        action: requestorInfo.action,
+        decision: 'SUBMIT',
+        remarks: submitRemarks || 'Submitted by requestor',
+      })
+
+      setShowSubmitConfirm(false)
+      setSubmitRemarks('')
+      window.location.reload()
+    } catch (e) {
+      console.error(e)
+      alert(e?.message || 'Failed to submit customer request')
+    }
+  }, [customer?.doc_id, getRequestorInfo, submitRemarks])
+
   const confirmCancelCustomer = useCallback(async () => {
     try {
-      const updateRes = await fetch(`/api/general-info/${customer.id}`, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrfToken || '',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify({ status_id: 5 }), // 5 is CANCELLED status
-      })
-      
-      if (!updateRes.ok) {
-        const err = await updateRes.text().catch(() => '')
-        throw new Error(`Update failed: ${err || updateRes.status}`)
+      // Get requestor info from sequence 1
+      const requestorInfo = getRequestorInfo()
+      if (!requestorInfo || !customer?.doc_id) {
+        alert('Unable to cancel: Requestor information not found')
+        return
       }
+
+      await api.post('/api/workflow/action', {
+        doc_type: 'CSTMR',
+        doc_number: customer.doc_id,
+        sequence: 1,
+        actor_id: requestorInfo.actor_id,
+        action: requestorInfo.action,
+        decision: 'CANCEL',
+        remarks: 'Cancelled by requestor',
+      })
 
       setCancelModalOpen(false)
       window.location.reload()
     } catch (e) {
       console.error(e)
-      alert(e?.message || 'Failed to cancel customer')
+      alert(e?.message || 'Failed to cancel customer request')
     }
-  }, [customer.id])
+  }, [customer?.doc_id, getRequestorInfo])
 
   const handleViewFile = useCallback(async (fileValue, fieldName) => {
     let documentId = (typeof fileValue === 'number') ? fileValue : (fileValue && fileValue.id)
@@ -919,11 +829,10 @@ const allFieldNames = [
           documentId = doc.id
         } else {
           try {
-            const res = await fetch(`/api/customer-documents/find?doc_id=${encodeURIComponent(customer.doc_id)}&attachment_type=${encodeURIComponent(attachmentType)}`)
-            if (res.ok) {
-              const json = await res.json()
-              documentId = json?.id
-            }
+            const { data } = await api.get('/api/customer-documents/find', {
+              params: { doc_id: customer.doc_id, attachment_type: attachmentType }
+            })
+            documentId = data?.id
           } catch (e) {
             console.error('Failed to resolve document by doc_id and attachment_type', e)
           }
@@ -1133,11 +1042,7 @@ const allFieldNames = [
               
               {/* Edit Controls */}
               <div className="flex items-center gap-2 ml-auto">
-                {/* Only show Edit button if customer is NOT approved, rejected, cancelled, or has BP code */}
-                {(customer.status_relation?.status_name === 'APPROVED' || 
-                  customer.status_relation?.status_name === 'REJECTED' || 
-                  customer.status_relation?.status_name === 'CANCELLED' ||
-                  customer.bp_code) ? null : (
+                {canEdit() && (
                   <>
                     {!isEditing ? (
                       <div className="flex items-center gap-2">
@@ -1148,7 +1053,7 @@ const allFieldNames = [
                           <Edit className="h-4 w-4" />
                           Edit
                         </Button>
-                        {customer.status_relation?.status_name === 'NEW' && (
+                        {canCancel() && (
                           <Button
                             onClick={handleCancelCustomer}
                             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-red-600 hover:bg-red-700 text-white border-red-600 hover:border-red-700"
@@ -1637,7 +1542,8 @@ const allFieldNames = [
                       </thead>
                       <tbody>
                         {(() => {
-                          // Process transaction history to compact sequence 3 entries
+                          // Transaction history is now ordered DESC by datetime (newest first)
+                          // This shows step-by-step progression from most recent to oldest
                           const sequenceNames = {
                             1: 'Request Submission',
                             2: 'Cost Center Approval',
@@ -1647,63 +1553,10 @@ const allFieldNames = [
                             6: 'Cashier Processing'
                           }
 
-                          // Compact Accounting Review (sequence 3) to only one line per key status
-                          const lastIdxPerCat = {}
-                          for (let i = 0; i < transactionHistory.length; i++) {
-                            const row = transactionHistory[i]
-                            const seqTmp = parseInt(row.sequence || 0)
-                            if (seqTmp === 3) {
-                              const stText = String(row.new_status || '').trim().toUpperCase()
-                              let cat = null
-                              if (stText === 'DONE' || stText.includes('APPROVED')) {
-                                cat = 'APPROVED'
-                              } else if (stText.includes('WAITING FOR APPROVAL') || stText.includes('SUBMITTED') || stText.includes('SUBMIT')) {
-                                cat = 'WAITING_APPROVAL'
-                              } else if (stText.includes('RETURN TO REQUESTOR')) {
-                                cat = 'RETURN_REQUESTOR'
-                              } else if (stText.includes('RETURN TO APPROVER')) {
-                                cat = 'RETURN_APPROVER'
-                              } else if (stText.includes('DECLINED') || stText.includes('REJECTED')) {
-                                cat = 'DECLINED'
-                              }
-                              if (cat !== null) {
-                                lastIdxPerCat[cat] = i
-                              }
-                            }
-                          }
-
-                          const displayHistory = []
-                          for (let i = 0; i < transactionHistory.length; i++) {
-                            const row = transactionHistory[i]
-                            const seqTmp = parseInt(row.sequence || 0)
-                            if (seqTmp === 3) {
-                              const stText = String(row.new_status || '').trim().toUpperCase()
-                              let cat = null
-                              if (stText === 'DONE' || stText.includes('APPROVED')) {
-                                cat = 'APPROVED'
-                              } else if (stText.includes('WAITING FOR APPROVAL') || stText.includes('SUBMITTED') || stText.includes('SUBMIT')) {
-                                cat = 'WAITING_APPROVAL'
-                              } else if (stText.includes('RETURN TO REQUESTOR')) {
-                                cat = 'RETURN_REQUESTOR'
-                              } else if (stText.includes('RETURN TO APPROVER')) {
-                                cat = 'RETURN_APPROVER'
-                              } else if (stText.includes('DECLINED') || stText.includes('REJECTED')) {
-                                cat = 'DECLINED'
-                              }
-                              if (cat !== null) {
-                                if (lastIdxPerCat[cat] === i) {
-                                  displayHistory.push(row)
-                                }
-                              } else {
-                                displayHistory.push(row)
-                              }
-                            } else {
-                              displayHistory.push(row)
-                            }
-                          }
-
+                          // Display all history entries in descending order (newest first)
+                          // This provides a clear step-by-step view of what happened
                           let currentSequence = null
-                          return displayHistory.map((txn, idx) => {
+                          return transactionHistory.map((txn, idx) => {
                             const sequence = parseInt(txn.sequence || 0)
                             const status = txn.new_status || ''
                             const actor = txn.actor_display_name || txn.actor_id || 'Unknown'
@@ -1724,6 +1577,10 @@ const allFieldNames = [
                                 ? 'bg-green-900/30 text-green-300 border border-green-700'
                                 : 'bg-green-100 text-green-800'
                             } else if (statusUpperTx.includes('SUBMITTED') || statusUpperTx.includes('SUBMIT')) {
+                              statusClass = theme === 'dark'
+                                ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                                : 'bg-blue-100 text-blue-800'
+                            } else if (statusUpperTx.includes('WAITING FOR SUBMISSION')) {
                               statusClass = theme === 'dark'
                                 ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
                                 : 'bg-blue-100 text-blue-800'
@@ -1751,6 +1608,8 @@ const allFieldNames = [
                               const eventName = txn.event ? String(txn.event).trim().toUpperCase() : ''
                               if (statusUpperTx.includes('WAITING FOR APPROVAL')) {
                                 remarksDisplay = 'Waiting for approval'
+                              } else if (statusUpperTx.includes('WAITING FOR SUBMISSION')) {
+                                remarksDisplay = 'Waiting for submission'
                               } else if (statusUpperTx.includes('SUBMITTED') || statusUpperTx.includes('SUBMIT')) {
                                 remarksDisplay = 'Submitted'
                               } else if (statusUpperTx.includes('APPROVED') || statusUpperTx === 'DONE') {
@@ -1843,6 +1702,80 @@ const allFieldNames = [
           </div>
 
           {/* Approvers (Workflow) Section */}
+          {/* Audit Trail Section */}
+          <div className={`mt-6 rounded-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <div className={`p-4 sm:p-6 border-b ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
+              <div className="flex items-center justify-between">
+                <h3 className={`text-lg font-semibold flex items-center gap-2 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>
+                  <History className="h-5 w-5" />
+                  Audit Trail
+                </h3>
+              </div>
+            </div>
+            <div className="p-4 sm:p-6">
+              {auditTrail.length === 0 ? (
+                <div className={`p-4 rounded-lg ${
+                  theme === 'dark' ? 'bg-blue-900/20 border border-blue-800 text-blue-300'
+                  : 'bg-blue-50 border border-blue-200 text-blue-800'
+                }`}>
+                  No audit entries yet.
+                </div>
+              ) : (
+                <ul className="space-y-3">
+                  {auditTrail.map((e, idx) => {
+                    let badgeClass = theme === 'dark'
+                      ? 'bg-slate-700 text-slate-300'
+                      : 'bg-gray-100 text-gray-800'
+                    const s = String(e.status || '').toUpperCase()
+                    if (s.includes('APPROVED')) {
+                      badgeClass = theme === 'dark' ? 'bg-green-900/30 text-green-300 border border-green-700' : 'bg-green-100 text-green-800'
+                    } else if (s.includes('SUBMITTED') || s.includes('SUBMIT')) {
+                      badgeClass = theme === 'dark' ? 'bg-blue-900/30 text-blue-300 border border-blue-700' : 'bg-blue-100 text-blue-800'
+                    } else if (s.includes('DECLINED') || s.includes('REJECTED')) {
+                      badgeClass = theme === 'dark' ? 'bg-red-900/30 text-red-300 border border-red-700' : 'bg-red-100 text-red-800'
+                    } else if (s.includes('RETURN')) {
+                      badgeClass = theme === 'dark' ? 'bg-yellow-900/30 text-yellow-300 border border-yellow-700' : 'bg-yellow-100 text-yellow-800'
+                    } else if (s.includes('CANCEL')) {
+                      badgeClass = theme === 'dark' ? 'bg-slate-900/30 text-slate-300 border border-slate-700' : 'bg-gray-100 text-gray-800'
+                    }
+                    const dateDisplay = e.time ? (() => {
+                      try {
+                        const d = new Date(e.time)
+                        return isNaN(d.getTime()) ? '' : d.toLocaleString('en-US', {
+                          month: '2-digit', day: '2-digit', year: 'numeric',
+                          hour: '2-digit', minute: '2-digit', hour12: true
+                        })
+                      } catch { return '' }
+                    })() : ''
+                    return (
+                      <li key={idx} className={`p-3 rounded border ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${badgeClass}`}>
+                              {e.status}
+                            </div>
+                            <div className={`mt-1 text-sm ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+                              {e.message}
+                            </div>
+                            <div className={`text-xs mt-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Step {e.sequence}{e.action ? ` • ${String(e.action).replace(/_/g,' ')}` : ''}{e.by ? ` • by ${e.by}` : ''}
+                            </div>
+                          </div>
+                          <div className={`text-xs flex-shrink-0 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {dateDisplay}
+                          </div>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          {/* Approvers (Workflow) Section */}
           <div className={`mt-6 rounded-lg transition-colors duration-200 ${
             theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
           }`}>
@@ -1926,9 +1859,22 @@ const allFieldNames = [
                             const key = `${seq}|${String(a.actor_id).trim()}|${String(a.action).trim()}`
                             const status = processStatus[key] || ''
 
+                            // For display: if actor_id looks like a role name, show action instead
+                            // Otherwise show actor_id (which should be the actual user identifier)
+                            const actorIdStr = String(a.actor_id || '').trim()
+                            const actionStr = String(a.action || '').trim()
+                            
+                            // Check if actor_id looks like a role/action name (bad data)
+                            const rolePatterns = ['Center', 'Head', 'Approver', 'Requestor', 'Reviewer', 'Processor']
+                            const looksLikeRole = rolePatterns.some(pattern => 
+                              actorIdStr.toLowerCase().includes(pattern.toLowerCase())
+                            )
+                            
+                            // If actor_id looks like a role and action is different, actor_id is likely wrong
+                            // In this case, we still show actor_id but note that it might be incorrect
                             const actorLabel = parseInt(seq) >= 2 
-                              ? String(a.actor_id).toUpperCase() // TODO: Resolve actor fullname via API
-                              : String(a.actor_id)
+                              ? (actorIdStr && !looksLikeRole ? actorIdStr.toUpperCase() : actorIdStr || actionStr.replace(/_/g, ' '))
+                              : actorIdStr || 'Requestor'
 
                             const isActiveSeq = parseInt(seq) === activeSequence
                             const statusUpper = String(status).trim().toUpperCase()
@@ -1995,33 +1941,15 @@ const allFieldNames = [
                                   {getStatusBadge(status)}
                                 </div>
 
-                                {/* Action buttons logic */}
-                                {parseInt(seq) === 1 && (
+                                {/* Action buttons logic for sequence 1 (Requestor) */}
+                                {parseInt(seq) === 1 && isCurrentUserRequestor() && (
                                   <>
-                                    {(statusUpper === 'SUBMITTED' || statusUpper === 'SUBMIT') && !sequence2Approved && (
-                                      <div className="mt-2">
-                                        <Button
-                                          size="sm"
-                                          variant="destructive"
-                                          className="text-xs h-7 px-2"
-                                          onClick={() => {
-                                            // TODO: Handle workflow action
-                                            console.log('Cancel action', { seq, actorId: a.actor_id, role: a.action })
-                                          }}
-                                        >
-                                          Cancel
-                                        </Button>
-                                      </div>
-                                    )}
-                                    {statusUpper === 'WAITING FOR APPROVAL' && (
+                                    {(statusUpper === 'WAITING FOR SUBMISSION' || statusUpper === 'WAITING FOR APPROVAL') && (
                                       <div className="mt-2 flex gap-1 justify-center">
                                         <Button
                                           size="sm"
                                           className="text-xs h-7 px-2"
-                                          onClick={() => {
-                                            // TODO: Handle workflow action
-                                            console.log('Submit action', { seq, actorId: a.actor_id, role: a.action })
-                                          }}
+                                          onClick={handleSubmit}
                                         >
                                           Submit
                                         </Button>
@@ -2029,10 +1957,7 @@ const allFieldNames = [
                                           size="sm"
                                           variant="destructive"
                                           className="text-xs h-7 px-2"
-                                          onClick={() => {
-                                            // TODO: Handle workflow action
-                                            console.log('Cancel action', { seq, actorId: a.actor_id, role: a.action })
-                                          }}
+                                          onClick={handleCancelCustomer}
                                         >
                                           Cancel
                                         </Button>
@@ -2073,6 +1998,57 @@ const allFieldNames = [
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Submit confirmation dialog */}
+      <Dialog open={showSubmitConfirm} onOpenChange={(open) => {
+        setShowSubmitConfirm(open)
+        if (!open) setSubmitRemarks('')
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirm Submission</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to submit this customer request for approval?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+              Remarks (Optional)
+            </label>
+            <textarea
+              value={submitRemarks}
+              onChange={(e) => setSubmitRemarks(e.target.value)}
+              className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                theme === 'dark' 
+                  ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                  : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+              }`}
+              rows={3}
+              placeholder="Enter remarks..."
+              maxLength={500}
+            />
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2 mt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowSubmitConfirm(false)
+                setSubmitRemarks('')
+              }}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={confirmSubmit}
+              className="w-full sm:w-auto"
+            >
+              <Check className="h-4 w-4 mr-2" />
+              Confirm Submit
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={cancelModalOpen} onOpenChange={setCancelModalOpen}>
         <AlertDialogContent>

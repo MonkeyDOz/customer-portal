@@ -67,13 +67,13 @@ const sampleCustomers = [
 export default function Customers({ auth, customers, pagination }) {
   const { theme } = useTheme()
   const [showNewPartyForm, setShowNewPartyForm] = useState(false)
-  const [activeTab, setActiveTab] = useState(1) // Changed to use status_id (1 = NEW)
+  const [activeTab, setActiveTab] = useState('pending') // Use workflow_status: 'pending', 'approved', 'rejected'
 
-  // Define status tabs with their corresponding IDs (removed ONGOING)
+  // Define status tabs with their corresponding workflow statuses
   const statusTabs = [
-    { key: 1, label: 'Pending', count: 0 },
-    { key: 3, label: 'Approved', count: 0 },
-    { key: 4, label: 'Rejected', count: 0 },
+    { key: 'pending', label: 'Pending', count: 0 },
+    { key: 'approved', label: 'Approved', count: 0 },
+    { key: 'rejected', label: 'Rejected', count: 0 },
     { key: 'bp_codes', label: 'BP Codes', count: 0 }
   ]
 
@@ -83,8 +83,9 @@ export default function Customers({ auth, customers, pagination }) {
     
     const counts = {}
     customers.forEach(customer => {
-      const statusId = customer.status_id || 1 // Default to NEW (id: 1) if no status
-      counts[statusId] = (counts[statusId] || 0) + 1
+      // Use workflow_status if available, otherwise fall back to status_id
+      const workflowStatus = customer.workflow_status || (customer.status_id === 1 ? 'pending' : customer.status_id === 3 ? 'approved' : customer.status_id === 4 ? 'rejected' : 'pending')
+      counts[workflowStatus] = (counts[workflowStatus] || 0) + 1
     })
     
     // Count BP Codes (customers with bp_code populated)
@@ -93,7 +94,7 @@ export default function Customers({ auth, customers, pagination }) {
     return counts
   }, [customers])
 
-  // Filter customers based on active tab (status_id)
+  // Filter customers based on active tab (workflow_status)
   const filteredCustomers = useMemo(() => {
     if (!customers) return []
     
@@ -103,8 +104,9 @@ export default function Customers({ auth, customers, pagination }) {
     }
     
     return customers.filter(customer => {
-      const statusId = customer.status_id || 1 // Default to NEW (id: 1) if no status
-      return statusId === activeTab
+      // Use workflow_status if available, otherwise fall back to status_id
+      const workflowStatus = customer.workflow_status || (customer.status_id === 1 ? 'pending' : customer.status_id === 3 ? 'approved' : customer.status_id === 4 ? 'rejected' : 'pending')
+      return workflowStatus === activeTab
     })
   }, [customers, activeTab])
 
@@ -480,7 +482,7 @@ export default function Customers({ auth, customers, pagination }) {
               <Building2 className="h-12 w-12 text-slate-600" />
             </div>
             <h3 className="text-2xl font-semibold text-slate-800 mb-2">
-              {activeTab === 1
+              {activeTab === 'pending'
                 ? 'No pending customer to approve.'
                 : `No ${statusTabs.find(tab => tab.key === activeTab)?.label.toLowerCase()} customers found`
               }

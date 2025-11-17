@@ -10,9 +10,12 @@ use App\Http\Controllers\BillingInfoController;
 // ADD MISSING CONTROLLER IMPORTS
 use App\Http\Controllers\CustomerDocumentController;
 use App\Http\Controllers\GeneralInfoController;
+use App\Http\Controllers\WorkflowController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use App\Models\GeneralInfo;
 
 Route::get('/', function () {
     return redirect()->route('login');
@@ -72,9 +75,19 @@ Route::middleware(['auth'])->prefix('api/general-info')->group(function () {
     Route::delete('/{generalInfo}', [GeneralInfoController::class, 'destroy'])->middleware('permission:general-info.delete')->name('general-info.destroy');
 });
 
+// Workflow API routes
+Route::middleware(['auth'])->group(function () {
+    Route::get('/api/customer-workflow/{docId}', [WorkflowController::class, 'customerHistory'])
+        ->middleware('permission:customers.view')
+        ->name('customer-workflow.history');
+    Route::post('/api/workflow/action', [WorkflowController::class, 'action'])
+        ->middleware('permission:customers.view')
+        ->name('workflow.action');
+});
+
 // API routes for menu data
 Route::middleware(['auth'])->group(function () {
-    Route::get('/api/user-menu', [MenuController::class, 'getUserMenu']);
+    Route::get('/api/user-menu', [MenuController::class, 'getUserMenu'])->middleware('permission:menu.view');
 });
 
 // Temporary route for testing - remove auth requirement
@@ -85,13 +98,206 @@ Route::middleware(['auth'])->group(function () {
         return Inertia::render('Dashboard');
     })->name('dashboard');
     
-    Route::get('/customers', function () {
-        return Inertia::render('Customers');
-    })->middleware('permission:customers.view')->name('customers');
-    
     Route::get('/customers/new', function () {
         return Inertia::render('Customers/New');
     })->middleware('permission:customers.create')->name('customers.new');
+    
+    Route::get('/customers', function () {
+        $user = auth()->user();
+        $userIdentifiers = [
+            $user->username ?? '',
+            $user->display_name ?? '',
+            $user->user_firstname ?? '',
+            $user->user_lastname ?? '',
+            trim(($user->user_firstname ?? '') . ' ' . ($user->user_lastname ?? '')),
+        ];
+        $userIdentifiers = array_filter($userIdentifiers);
+
+        $generalInfos = GeneralInfo::select('*')
+            ->where(function ($query) use ($userIdentifiers) {
+                foreach ($userIdentifiers as $identifier) {
+                    $query->orWhere('created_by', $identifier);
+                }
+            })
+            ->with([
+                'statusRelation',
+                'divisionRelation',
+                'customerGroupRelation', 
+                'salesOfficeRelation',
+                'salesGroupRelation',
+                'salesAgentRelation',
+                'priceGroupRelation',
+                'customerTypeRelation',
+                'modeOfPaymentRelation',
+                'requestedPaymentTermRelation',
+                'requestedCreditLineRelation'
+            ])
+            ->orderBy('created_at', 'desc')
+            ->paginate(15);
+
+        return Inertia::render('Customers', [
+            'customers' => $generalInfos->items(),
+            'pagination' => [
+                'current_page' => $generalInfos->currentPage(),
+                'last_page' => $generalInfos->lastPage(),
+                'per_page' => $generalInfos->perPage(),
+                'total' => $generalInfos->total(),
+            ],
+        ]);
+    })->middleware('permission:customers.view')->name('customers');
+
+    // Approver list page - show requests where current user is an approver (pending, approved, rejected)
+    Route::get('/approver', function () {
+        $user = auth()->user();
+        $currentUsername = trim((string)($user->username ?? ''));
+        
+        if (empty($currentUsername)) {
+            $generalInfos = GeneralInfo::whereRaw('1 = 0') // Return empty result
+                ->with([
+                    'statusRelation',
+                    'divisionRelation',
+                    'customerGroupRelation', 
+                    'salesOfficeRelation',
+                    'salesGroupRelation',
+                    'salesAgentRelation',
+                    'priceGroupRelation',
+                    'customerTypeRelation',
+                    'modeOfPaymentRelation',
+                    'requestedPaymentTermRelation',
+                    'requestedCreditLineRelation'
+                ])
+                ->paginate(15);
+        } else {
+            // Get workflow type ID for CSTMR
+            $workflowType = DB::table('work_flow_type')
+                ->where('type_code', 'CSTMR')
+                ->where('is_active', 1)
+                ->first();
+            
+            // Find all doc_numbers where current user is an approver (sequence >= 2)
+            // This includes pending, approved, and rejected documents
+            $workflowDocs = DB::table('work_flow_process')
+                ->select('doc_number', 'status')
+                ->where(function ($q) use ($workflowType) {
+                    $q->where('doc_type', 'CSTMR');
+                    if ($workflowType) {
+                        $q->orWhere('work_flow_type_id', $workflowType->id);
+                    }
+                })
+                ->where('actor_id', $currentUsername) // Strict match: actor_id must equal username
+                ->where('sequence', '>=', 2) // Only approvers, not requestors
+                ->get();
+
+            // Group by doc_number and determine the user's action status
+            $docStatusMap = [];
+            foreach ($workflowDocs as $doc) {
+                $docNumber = $doc->doc_number;
+                $status = strtoupper(trim($doc->status ?? ''));
+                
+                // Determine if user approved, rejected, or pending
+                if (strpos($status, 'APPROVED') !== false || $status === 'DONE') {
+                    $docStatusMap[$docNumber] = 'approved';
+                } elseif (strpos($status, 'DECLINED') !== false || strpos($status, 'REJECTED') !== false) {
+                    $docStatusMap[$docNumber] = 'rejected';
+                } elseif (strpos($status, 'WAITING') !== false) {
+                    // Only set as pending if not already set to approved/rejected
+                    if (!isset($docStatusMap[$docNumber])) {
+                        $docStatusMap[$docNumber] = 'pending';
+                    }
+                }
+            }
+
+            // Get all unique doc_numbers
+            $allDocNumbers = array_keys($docStatusMap);
+
+            if (empty($allDocNumbers)) {
+                $generalInfos = GeneralInfo::whereRaw('1 = 0')
+                    ->with([
+                        'statusRelation',
+                        'divisionRelation',
+                        'customerGroupRelation', 
+                        'salesOfficeRelation',
+                        'salesGroupRelation',
+                        'salesAgentRelation',
+                        'priceGroupRelation',
+                        'customerTypeRelation',
+                        'modeOfPaymentRelation',
+                        'requestedPaymentTermRelation',
+                        'requestedCreditLineRelation'
+                    ])
+                    ->paginate(15);
+            } else {
+                $generalInfos = GeneralInfo::select('*')
+                    ->whereIn('doc_id', $allDocNumbers)
+                    ->with([
+                        'statusRelation',
+                        'divisionRelation',
+                        'customerGroupRelation', 
+                        'salesOfficeRelation',
+                        'salesGroupRelation',
+                        'salesAgentRelation',
+                        'priceGroupRelation',
+                        'customerTypeRelation',
+                        'modeOfPaymentRelation',
+                        'requestedPaymentTermRelation',
+                        'requestedCreditLineRelation'
+                    ])
+                    ->orderBy('created_at', 'desc')
+                    ->get();
+
+                // Add workflow status to each customer
+                $generalInfos = $generalInfos->map(function ($customer) use ($docStatusMap) {
+                    $customer->workflow_status = $docStatusMap[$customer->doc_id] ?? 'pending';
+                    return $customer;
+                });
+
+                // Convert to paginated format manually
+                $perPage = 15;
+                $currentPage = request()->get('page', 1);
+                $total = $generalInfos->count();
+                $items = $generalInfos->slice(($currentPage - 1) * $perPage, $perPage)->values();
+                
+                $generalInfos = new \Illuminate\Pagination\LengthAwarePaginator(
+                    $items,
+                    $total,
+                    $perPage,
+                    $currentPage,
+                    ['path' => request()->url(), 'query' => request()->query()]
+                );
+            }
+        }
+
+        return Inertia::render('Approval', [
+            'customers' => $generalInfos->items(),
+            'pagination' => [
+                'current_page' => $generalInfos->currentPage(),
+                'last_page' => $generalInfos->lastPage(),
+                'per_page' => $generalInfos->perPage(),
+                'total' => $generalInfos->total(),
+            ],
+        ]);
+    })->middleware('permission:customers.view')->name('approver');
+
+    // Approver detail page by Doc ID
+    Route::get('/approval/{docId}', function ($docId) {
+        $customer = GeneralInfo::where('doc_id', $docId)
+            ->with('statusRelation')
+            ->firstOrFail();
+
+        return Inertia::render('Approver/View', [
+            'customer' => $customer,
+        ]);
+    })->middleware('permission:customers.view')->name('approver.view');
+
+    Route::get('/customers/{docId}', function ($docId) {
+        $customer = GeneralInfo::where('doc_id', $docId)
+            ->with('statusRelation')
+            ->firstOrFail();
+    
+        return Inertia::render('Customers/View', [
+            'customer' => $customer,
+        ]);
+    })->middleware('permission:customers.view')->name('customers.view');
 
     Route::get('/disbursements', [FinancialRequestController::class, 'index'])->middleware('permission:disbursement.view')->name('disbursements');
     Route::get('/disbursements/new', function () {
