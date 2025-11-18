@@ -291,6 +291,22 @@ class WorkflowController extends Controller
             $decision = strtoupper($validated['decision']);
             $remarks = $validated['remarks'] ?? '';
 
+            // Special rule:
+            // If the current approver step is sequence 4 with action "Mis_department"
+            // and the decision is APPROVE, then remarks are REQUIRED and must contain
+            // the BP code as exactly 10 digits (numeric only).
+            if ($decision === 'APPROVE'
+                && $sequence === 4
+                && strcasecmp($action, 'Mis_department') === 0) {
+
+                if ($remarks === '' || !preg_match('/^\d{10}$/', trim($remarks))) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Remarks are required for MIS Department approval and must be exactly 10 digits (BP code).'
+                    ], 422);
+                }
+            }
+
             // Map decision to status
             $statusMap = [
                 'APPROVE' => 'Approved',
@@ -424,6 +440,23 @@ class WorkflowController extends Controller
 
                 // Handle workflow progression
                 $this->handleWorkflowProgression($docType, $docNumber, $sequence, $decision);
+
+                // If MIS Department (sequence 4, action Mis_department) approves with a valid BP code,
+                // persist the BP code into tbl_general_info.bp_code for this customer.
+                if ($decision === 'APPROVE'
+                    && $sequence === 4
+                    && strcasecmp($action, 'Mis_department') === 0
+                    && $docType === 'CSTMR') {
+
+                    $trimmedRemarks = trim($remarks);
+                    if (preg_match('/^\d{10}$/', $trimmedRemarks)) {
+                        $bpCode = $trimmedRemarks; // 10-digit BP code
+
+                        DB::table('tbl_general_info')
+                            ->where('doc_id', $docNumber)
+                            ->update(['bp_code' => $bpCode]);
+                    }
+                }
 
                 // Decision-specific cleanup for returns/decline (delete higher sequences, reset seq 1)
                 if ($decision === 'RETURN_REQUESTOR' || $decision === 'DECLINE') {

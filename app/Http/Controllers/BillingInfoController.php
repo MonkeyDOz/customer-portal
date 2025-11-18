@@ -151,13 +151,9 @@ class BillingInfoController extends Controller
                 continue;
             }
             
-            // Check if record already exists (based on document_number, customer_code, posting_date combination)
-            $existingRecord = BillingInfoRawData::where('document_number', $documentNumber)
-                ->where('customer_code', $customerCode)
-                ->where('posting_date', $postingDate)
-                ->where('reference', $reference)
-                ->where('document_type', $documentType)
-                ->first();
+            // Check if record already exists based ONLY on document_number
+            // This enforces that document_number cannot be duplicated in the raw data table
+            $existingRecord = BillingInfoRawData::where('document_number', $documentNumber)->first();
             
             // Skip if record already exists
             if ($existingRecord) {

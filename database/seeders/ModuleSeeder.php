@@ -160,20 +160,20 @@ class ModuleSeeder extends Seeder
             // Orders Category Modules
             [
                 'name' => 'Customer Approval',
-                'path' => '/customer-approval',
+                'path' => '/customer-approver',
                 'category' => 'Orders',
                 'order' => 7,
-                'index_path' => 'customer-approval/',
-                'module_path' => 'customer-approval/',
+                'index_path' => 'customer-approver/',
+                'module_path' => 'customer-approver/',
                 'created_date' => '2025-10-30 10:20:46'
             ],
             [
                 'name' => 'Order Slip',
-                'path' => '/order-slip',
+                'path' => '/order-slips',
                 'category' => 'Orders',
                 'order' => 7,
-                'index_path' => 'order-slip/',
-                'module_path' => 'order-slip/',
+                'index_path' => 'order-slips/',
+                'module_path' => 'order-slips/',
                 'created_date' => '2025-10-30 10:20:46'
             ],
             [
@@ -183,6 +183,16 @@ class ModuleSeeder extends Seeder
                 'order' => 7,
                 'index_path' => 'order-approval/',
                 'module_path' => 'order-approval/',
+                'created_date' => '2025-10-30 10:20:46'
+            ],
+
+            [
+                'name' => 'Statement of Account',
+                'path' => '/statement-of-account',
+                'category' => 'Customers',
+                'order' => 7,
+                'index_path' => 'statement-of-account/',
+                'module_path' => 'statement-of-account/',
                 'created_date' => '2025-10-30 10:20:46'
             ],
         ];

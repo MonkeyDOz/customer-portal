@@ -1772,42 +1772,67 @@ const allFieldNames = [
               Are you sure you want to approve this customer request?
             </DialogDescription>
           </DialogHeader>
-          <div className="mt-4">
-            <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
-              Remarks (Optional)
-            </label>
-            <textarea
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-                theme === 'dark' 
-                  ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                  : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-              }`}
-              rows={3}
-              placeholder="Enter remarks..."
-              maxLength={500}
-            />
-          </div>
-          <DialogFooter className="flex-col sm:flex-row gap-2 mt-4">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setShowApproveConfirm(false)
-                setRemarks('')
-              }}
-              className="w-full sm:w-auto"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={confirmAction}
-              className="w-full sm:w-auto"
-            >
-              <Check className="h-4 w-4 mr-2" />
-              Confirm Approval
-            </Button>
-          </DialogFooter>
+          {(() => {
+            const approverInfo = getCurrentApproverInfo()
+            const isMisDeptSeq4 =
+              activeSequence === 4 &&
+              approverInfo &&
+              String(approverInfo.action || '').toLowerCase() === 'mis_department'
+
+            // BP code must be exactly 10 digits (numeric only)
+            const bpPattern = /^\d{10}$/
+            const remarksTrimmed = (remarks || '').trim()
+            const isBpValid = !isMisDeptSeq4 || bpPattern.test(remarksTrimmed)
+
+            return (
+              <>
+                <div className="mt-4">
+                  <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+                    {isMisDeptSeq4
+                      ? 'Remarks (Required - enter 10-digit BP code)'
+                      : 'Remarks (Optional)'}
+                  </label>
+                  <textarea
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                      theme === 'dark' 
+                        ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                        : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+                    }`}
+                    rows={3}
+                    placeholder={isMisDeptSeq4 ? 'Example: 1234567890' : 'Enter remarks...'}
+                    maxLength={isMisDeptSeq4 ? 10 : 500}
+                  />
+                  {isMisDeptSeq4 && !isBpValid && (
+                    <p className="mt-2 text-xs text-red-500">
+                      For MIS Department approval (sequence 4), remarks must be exactly 10 digits (BP code, numbers only).
+                    </p>
+                  )}
+                </div>
+                <DialogFooter className="flex-col sm:flex-row gap-2 mt-4">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setShowApproveConfirm(false)
+                      setRemarks('')
+                    }}
+                    className="w-full sm:w-auto"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={confirmAction}
+                    disabled={!isBpValid}
+                    className="w-full sm:w-auto disabled:opacity-50"
+                  >
+                    <Check className="h-4 w-4 mr-2" />
+                    Confirm Approval
+                  </Button>
+                </DialogFooter>
+              </>
+            )
+          })()}
         </DialogContent>
       </Dialog>
 

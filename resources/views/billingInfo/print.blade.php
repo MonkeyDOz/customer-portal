@@ -32,16 +32,17 @@
         }
         
         .logo {
-            width: 80px;
-            height: 80px;
-            border: 2px solid #000;
-            border-radius: 50%;
+            width: 90px;
+            height: 90px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: bold;
-            font-size: 14px;
-            text-align: center;
+        }
+
+        .logo img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
         }
         
         .company-info h1 {
@@ -214,26 +215,38 @@
         }
     </style>
     
-    <script>
-        // Auto-trigger print dialog when page loads
-        window.onload = function() {
-            setTimeout(function() {
-                window.print();
-            }, 250);
-        };
-    </script>
+    @php
+        $autoPrint = $autoPrint ?? true;
+    @endphp
+    @if($autoPrint)
+        <script>
+            // Auto-trigger print dialog when page loads
+            window.onload = function() {
+                setTimeout(function() {
+                    window.print();
+                }, 250);
+            };
+        </script>
+    @endif
 </head>
 <body>
+@php
+    $period = $period ?? ['from' => null, 'to' => null];
+    $asOfDate = $period['to'] ? \Carbon\Carbon::parse($period['to'])->format('m/d/Y') : date('m/d/Y');
+    $periodLabel = ($period['from'] && $period['to'])
+        ? \Carbon\Carbon::parse($period['from'])->format('m/d/Y') . ' - ' . \Carbon\Carbon::parse($period['to'])->format('m/d/Y')
+        : null;
+@endphp
     <div class="watermark">PAGE 1</div>
     
     <div class="header">
         <div class="header-left">
             <div class="logo">
-                <div>
-                    <div>GOURMET</div>
-                    <div>ICE CREAM</div>
-                    <div style="font-size: 10px;">B</div>
-                </div>
+                @if(!empty($logoDataUrl))
+                    <img src="{{ $logoDataUrl }}" alt="TLCI Logo">
+                @else
+                    <div style="font-weight:bold;text-align:center;">THE LAGUNA CREAMERY, INC.</div>
+                @endif
             </div>
             <div class="company-info">
                 <h1>THE LAGUNA CREAMERY, INC.</h1>
@@ -244,7 +257,7 @@
         </div>
         <div class="header-right">
             <h2>STATEMENT OF ACCOUNT</h2>
-            <p><strong>AS OF DATE:</strong> {{ date('m/d/Y') }}</p>
+            <p><strong>AS OF DATE:</strong> {{ $asOfDate }}</p>
             <p><strong>PAYMENT TERMS:</strong> {{ $soa->payment_terms ?? 'NET 30' }}</p>
             <p>Page 1 of 1</p>
         </div>
@@ -261,7 +274,10 @@
         </div>
         <div class="soa-info">
             <h3>STATEMENT DETAILS</h3>
-            <p><strong>AS OF DATE:</strong> {{ date('m/d/Y') }}</p>
+            <p><strong>AS OF DATE:</strong> {{ $asOfDate }}</p>
+            @if($periodLabel)
+                <p><strong>STATEMENT PERIOD:</strong> {{ $periodLabel }}</p>
+            @endif
             <p><strong>PAYMENT TERMS:</strong> {{ $soa->payment_terms ?? 'NET 30' }}</p>
             <p><strong>STATUS:</strong> {{ strtoupper($soa->upload_status) }}</p>
             <p><strong>TOTAL RECORDS:</strong> {{ $soa->records_count }}</p>

@@ -7,10 +7,12 @@ use App\Http\Controllers\DropdownController;
 use App\Http\Controllers\FinancialRequestController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\BillingInfoController;
+use App\Http\Controllers\StatementOfAccountController;
 // ADD MISSING CONTROLLER IMPORTS
 use App\Http\Controllers\CustomerDocumentController;
 use App\Http\Controllers\GeneralInfoController;
 use App\Http\Controllers\WorkflowController;
+use App\Http\Controllers\OrderSlipController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\DB;
@@ -146,8 +148,9 @@ Route::middleware(['auth'])->group(function () {
         ]);
     })->middleware('permission:customers.view')->name('customers');
 
+    // Customer Approval routes
     // Approver list page - show requests where current user is an approver (pending, approved, rejected)
-    Route::get('/approver', function () {
+    Route::get('/customer-approver', function () {
         $user = auth()->user();
         $currentUsername = trim((string)($user->username ?? ''));
         
@@ -276,7 +279,7 @@ Route::middleware(['auth'])->group(function () {
                 'total' => $generalInfos->total(),
             ],
         ]);
-    })->middleware('permission:customers.view')->name('approver');
+    })->middleware('permission:Customer Approval - View')->name('approver');
 
     // Approver detail page by Doc ID
     Route::get('/approval/{docId}', function ($docId) {
@@ -287,7 +290,7 @@ Route::middleware(['auth'])->group(function () {
         return Inertia::render('Approver/View', [
             'customer' => $customer,
         ]);
-    })->middleware('permission:customers.view')->name('approver.view');
+    })->middleware('permission:Customer Approval - View')->name('approver.view');
 
     Route::get('/customers/{docId}', function ($docId) {
         $customer = GeneralInfo::where('doc_id', $docId)
@@ -298,6 +301,157 @@ Route::middleware(['auth'])->group(function () {
             'customer' => $customer,
         ]);
     })->middleware('permission:customers.view')->name('customers.view');
+
+
+    // Order Slip routes
+    Route::get('/OrderSlip', [OrderSlipController::class, 'index'])->middleware('permission:Order Slip - View')->name('order-slips.index');
+    Route::get('/order-slips', [OrderSlipController::class, 'index'])->middleware('permission:Order Slip - View')->name('order-slips');
+
+    Route::get('/order-slips/new', function () {
+        // Get branches and vendors for dropdown - replace with actual queries later
+        $branches = []; // Replace with: Branch::select('id', 'name')->get();
+        $vendors = []; // Replace with: Vendor::select('id', 'code', 'name')->get();
+        
+        // Fetch materials and get unique material_name values
+        $materials = \App\Models\Material::select('material_name')
+            ->distinct()
+            ->orderBy('material_name')
+            ->pluck('material_name')
+            ->toArray();
+        
+        return Inertia::render('OrderSlip/New', [
+            'branches' => $branches,
+            'vendors' => $vendors,
+            'articleDescriptions' => $materials, // Pass materials as articleDescriptions for backward compatibility
+        ]);
+    })->middleware('permission:Order Slip - Create')->name('order-slips.new');
+
+    Route::post('/order-slips', [OrderSlipController::class, 'store'])->middleware('permission:Order Slip - Create')->name('order-slips.store');
+
+    Route::get('/order-slips/{id}', [OrderSlipController::class, 'show'])->middleware('permission:Order Slip - View')->name('order-slips.view');
+    Route::put('/api/order-slips/{orderSlip}', [OrderSlipController::class, 'update'])->middleware('permission:Order Slip - Edit')->name('order-slips.update');
+    Route::put('/api/order-slips/{orderSlip}/cancel', [OrderSlipController::class, 'cancel'])->middleware('permission:Order Slip - Delete')->name('order-slips.cancel');
+  
+    // Order Approval routes
+    Route::get('/OrderSlipApproval', function () {
+        return Inertia::render('OrderSlipApproval/Index', [
+            'orderSlips' => [],
+            'pagination' => [
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => 15,
+                'total' => 0,
+            ],
+        ]);
+    })->middleware('permission:Order Approval - View')->name('order-slips-approval.index');
+
+    Route::get('/order-approval', function () {
+        return Inertia::render('OrderSlipApproval/Index', [
+            'orderSlips' => [],
+            'pagination' => [
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => 15,
+                'total' => 0,
+            ],
+        ]);
+    })->middleware('permission:Order Approval - View')->name('order-approval.index');
+
+    Route::get('/order-slips/approval', function () {
+        return Inertia::render('OrderSlipApproval/Index', [
+            'orderSlips' => [],
+            'pagination' => [
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => 15,
+                'total' => 0,
+            ],
+        ]);
+    })->middleware('permission:Order Approval - View')->name('order-slips.approval');
+
+    Route::get('/order-approval/{id}', function ($id) {
+        // Dummy order slip matching NewOrderSlip.jsx fields
+        $orderSlip = [
+            'id' => (int) $id,
+            'branch' => 'SVI AURA PREMIERE',
+            'seriesNumber' => '08',
+            'vendorCode' => '200508',
+            'vendorName' => "CARMEN'S BEST",
+            'deliveryDate' => date('Y-m-d', strtotime('+2 days')),
+            'datePrepared' => date('Y-m-d'),
+            'articles' => [
+                [
+                    'articleNo' => 'IC-001',
+                    'articleDescription' => 'Vanilla Ice Cream 1L',
+                    'endingInvtyQty' => '5',
+                    'endingInvtyUom' => 'pc',
+                    'salesOrderQty' => '12',
+                    'salesOrderUom' => 'pc',
+                ],
+                [
+                    'articleNo' => 'IC-002',
+                    'articleDescription' => 'Chocolate Ice Cream 1L',
+                    'endingInvtyQty' => '3',
+                    'endingInvtyUom' => 'pc',
+                    'salesOrderQty' => '10',
+                    'salesOrderUom' => 'pc',
+                ],
+            ],
+            'preparedByName' => 'Antene Pund',
+            'preparedByRole' => 'SC/Merchandiser',
+            'checkedByName' => 'RELAN B. DIAMANTE',
+            'checkedByRole' => 'Selling Supervisor',
+            'approvedByName' => 'TERESA EBREO',
+            'approvedByRole' => 'Store Manager /ASM',
+            'receivedByRole' => 'RDU Checker',
+        ];
+
+        return Inertia::render('OrderSlipApproval/View', [
+            'orderSlip' => $orderSlip,
+        ]);
+    })->middleware('permission:Order Approval - View')->name('order-approval.view');
+
+    Route::get('/order-slips/approval/{id}', function ($id) {
+        // Dummy order slip matching NewOrderSlip.jsx fields
+        $orderSlip = [
+            'id' => (int) $id,
+            'branch' => 'SVI AURA PREMIERE',
+            'seriesNumber' => '08',
+            'vendorCode' => '200508',
+            'vendorName' => "CARMEN'S BEST",
+            'deliveryDate' => date('Y-m-d', strtotime('+2 days')),
+            'datePrepared' => date('Y-m-d'),
+            'articles' => [
+                [
+                    'articleNo' => 'IC-001',
+                    'articleDescription' => 'Vanilla Ice Cream 1L',
+                    'endingInvtyQty' => '5',
+                    'endingInvtyUom' => 'pc',
+                    'salesOrderQty' => '12',
+                    'salesOrderUom' => 'pc',
+                ],
+                [
+                    'articleNo' => 'IC-002',
+                    'articleDescription' => 'Chocolate Ice Cream 1L',
+                    'endingInvtyQty' => '3',
+                    'endingInvtyUom' => 'pc',
+                    'salesOrderQty' => '10',
+                    'salesOrderUom' => 'pc',
+                ],
+            ],
+            'preparedByName' => 'Antene Pund',
+            'preparedByRole' => 'SC/Merchandiser',
+            'checkedByName' => 'RELAN B. DIAMANTE',
+            'checkedByRole' => 'Selling Supervisor',
+            'approvedByName' => 'TERESA EBREO',
+            'approvedByRole' => 'Store Manager /ASM',
+            'receivedByRole' => 'RDU Checker',
+        ];
+
+        return Inertia::render('OrderSlipApproval/View', [
+            'orderSlip' => $orderSlip,
+        ]);
+    })->middleware('permission:Order Approval - View')->name('order-slips.approval.view');
 
     Route::get('/disbursements', [FinancialRequestController::class, 'index'])->middleware('permission:disbursement.view')->name('disbursements');
     Route::get('/disbursements/new', function () {
@@ -311,6 +465,14 @@ Route::middleware(['auth'])->group(function () {
     // Financial Request Print/Download API routes
     Route::get('/api/financial-requests/print', [FinancialRequestController::class, 'print'])->middleware('permission:disbursement.view')->name('financial-requests.print');
     Route::get('/api/financial-requests/download', [FinancialRequestController::class, 'download'])->middleware('permission:disbursement.view')->name('financial-requests.download');
+
+    // statement-of-account routes
+    Route::get('/statement-of-account', [StatementOfAccountController::class, 'index'])
+        ->middleware('permission:statement-of-account.view,billing-info.view')
+        ->name('statement-of-account.index');
+    Route::get('/statement-of-account/print', [StatementOfAccountController::class, 'print'])
+        ->middleware('permission:statement-of-account.view,billing-info.view')
+        ->name('statement-of-account.print');
 
     // billing-info routes
     Route::get('/billing-info', [BillingInfoController::class, 'index'])->middleware('permission:billing-info.view')->name('billing-info.index');

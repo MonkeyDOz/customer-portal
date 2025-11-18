@@ -27,7 +27,63 @@ import {
   HelpCircle,
   Headphones,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Home,
+  Bell,
+  Mail,
+  Calendar,
+  Search,
+  BarChart,
+  PieChart,
+  CreditCard,
+  Wallet,
+  Store,
+  Truck,
+  Archive,
+  Folder,
+  Database,
+  Server,
+  Globe,
+  Lock,
+  Unlock,
+  Eye,
+  EyeOff,
+  Edit,
+  Trash,
+  Plus,
+  Minus,
+  Check,
+  AlertCircle,
+  Info,
+  Star,
+  Heart,
+  Bookmark,
+  Tag,
+  Filter,
+  Download,
+  Upload,
+  Share,
+  Copy,
+  Printer,
+  Clock,
+  History,
+  Activity,
+  Zap,
+  Target,
+  Award,
+  Gift,
+  MessageSquare,
+  Phone,
+  Video,
+  Image,
+  File,
+  FolderOpen,
+  Layers,
+  Grid,
+  List,
+  Map,
+  Navigation,
+  Compass
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
 import { useSidebar } from '@/contexts/SidebarContext'
@@ -39,49 +95,224 @@ const Sidebar = memo(function Sidebar({ user }) {
   const { sidebarOpen, setSidebarOpen, expandedCategories, toggleCategory } = useSidebar()
   const { menuData, loading } = useUserMenu()
 
+  // Static icon mapping based on menu item names (from frontend)
+  const getIconByName = useCallback((itemName) => {
+    if (!itemName) return Circle
+    
+    const name = itemName.toLowerCase().trim()
+    
+    // Static icon mapping based on menu item names
+    const nameToIconMap = {
+      // Dashboard
+      'dashboard': LayoutDashboard,
+      
+      // Customers & Users
+      'customers': Users,
+      'customer dashboard': LayoutDashboard,
+      'customer approval': Check,
+      'statement of account': FileText,
+      'billing info': Info,
+      'client registration': Building2,
+      'user management': Users,
+      'user account': User,
+      'user access management': Shield,
+      'user roles': Users,
+      'role management': Key,
+      
+      // Orders
+      'orders': ShoppingCart,
+      'order slip': Receipt,
+      'order approval': Check,
+      
+      // Inventory
+      'inventory': Package,
+      
+      // Disbursement & Finance
+      'disbursement': Receipt,
+      'disbursements': Receipt,
+      'finance': DollarSign,
+    
+      // Reports & Analytics
+      'reports': FileText,
+      'analytics': TrendingUp,
+      'sales': TrendingUp,
+      // Support & Helpdesk
+      'support': HelpCircle,
+      'helpdesk': Headphones,
+      
+      // Settings & Permissions
+      'settings': Settings,
+      'permission management': Lock,
+      'permissions': Lock,
+    }
+    
+    // Direct match
+    if (nameToIconMap[name]) {
+      return nameToIconMap[name]
+    }
+    
+    // Partial match for compound names
+    for (const [key, icon] of Object.entries(nameToIconMap)) {
+      if (name.includes(key) || key.includes(name)) {
+        return icon
+      }
+    }
+    
+    // Default fallback
+    return Circle
+  }, [])
+
   // Memoized icon mapping function to prevent re-creation on every render
+  // This is kept for backward compatibility but getIconByName should be used instead
   const getIcon = useCallback((iconName) => {
     const iconMap = {
+      // Core Navigation
       LayoutDashboard,
+      Home,
+      Circle,
+      
+      // User & People
       Users,
+      User,
+      
+      // Settings & Security
       Settings,
-      Receipt,
       Shield,
       Key,
-      Circle,
-      FileText,
-      TrendingUp,
+      Lock,
+      Unlock,
+      
+      // Financial
+      Receipt,
       DollarSign,
+      CreditCard,
+      Wallet,
+      
+      // Documents & Files
+      FileText,
+      File,
+      Folder,
+      FolderOpen,
+      Archive,
+      
+      // Analytics & Reports
+      TrendingUp,
+      BarChart,
+      PieChart,
+      Activity,
+      
+      // Products & Inventory
       Package,
       ShoppingCart,
       Box,
+      Store,
+      Truck,
+      
+      // Communication
       Megaphone,
       HelpCircle,
-      Headphones
+      Headphones,
+      MessageSquare,
+      Mail,
+      Bell,
+      Phone,
+      Video,
+      
+      // Actions & Tools
+      Search,
+      Filter,
+      Edit,
+      Trash,
+      Plus,
+      Minus,
+      Check,
+      Download,
+      Upload,
+      Share,
+      Copy,
+      Printer,
+      
+      // Time & History
+      Calendar,
+      Clock,
+      History,
+      
+      // System & Tech
+      Database,
+      Server,
+      Globe,
+      Layers,
+      Grid,
+      List,
+      
+      // UI & Display
+      Eye,
+      EyeOff,
+      Image,
+      Navigation,
+      Compass,
+      Map,
+      
+      // Status & Feedback
+      AlertCircle,
+      Info,
+      Star,
+      Heart,
+      Bookmark,
+      Tag,
+      Zap,
+      Target,
+      Award,
+      Gift
     }
     return iconMap[iconName] || Circle
   }, [])
 
   // Memoized category icon mapping function
   const getCategoryIcon = useCallback((categoryName) => {
+    if (!categoryName) return Circle
+    
+    const name = categoryName.toLowerCase().trim()
+    
     const categoryIconMap = {
-      'Customer Portal': Users,
-      'User Management': Users,
-      'Disbursement': Receipt,
-      'Finance': DollarSign,
-      'Reports': FileText,
-      'Analytics': TrendingUp,
-      'Inventory': Package,
-      'Orders': ShoppingCart,
-      'Products': Box,
-      'Sales': TrendingUp,
-      'Marketing': Megaphone,
-      'Support': HelpCircle,
-      'Helpdesk': Headphones,
-      'Settings': Settings,
-      'Dashboard': LayoutDashboard
+      // Main categories
+      'dashboard': LayoutDashboard,
+      'customers': Users,
+      'customer portal': Users,
+      'orders': ShoppingCart,
+      'inventory': Package,
+      'disbursement': Receipt,
+      'finance': DollarSign,
+      'reports': FileText,
+      'analytics': TrendingUp,
+      'products': Box,
+      'sales': TrendingUp,
+      'marketing': Megaphone,
+      'support': HelpCircle,
+      'helpdesk': Headphones,
+      'settings': Settings,
+      'user management': Users,
+      'user access management': Shield,
+      'permission management': Lock,
+      'client': Building2,
+      'services': Settings,
+      'user account': User,
+      'general': Circle
     }
-    return categoryIconMap[categoryName] || Circle
+    
+    // Direct match
+    if (categoryIconMap[name]) {
+      return categoryIconMap[name]
+    }
+    
+    // Partial match
+    for (const [key, icon] of Object.entries(categoryIconMap)) {
+      if (name.includes(key) || key.includes(name)) {
+        return icon
+      }
+    }
+    
+    return Circle
   }, [])
 
   // Memoized user display name to prevent recalculation
@@ -149,7 +380,7 @@ const Sidebar = memo(function Sidebar({ user }) {
       <nav className="flex-1 p-4 space-y-2">
         {/* Static Menu Items (Always Visible) - Show immediately */}
         {menuData.static_items.map((item, index) => {
-          const IconComponent = getIcon(item.icon)
+          const IconComponent = getIconByName(item.name)
           return (
             <PermissionGuard 
               key={`static-${index}`}
@@ -219,7 +450,7 @@ const Sidebar = memo(function Sidebar({ user }) {
                         {isExpanded && (
                           <div className="ml-4 space-y-1">
                             {items.map((item, index) => {
-                              const IconComponent = getIcon(item.icon)
+                              const IconComponent = getIconByName(item.name)
                               return (
                                 <PermissionGuard 
                                   key={`${category}-${index}`}
