@@ -470,9 +470,24 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/statement-of-account', [StatementOfAccountController::class, 'index'])
         ->middleware('permission:statement-of-account.view,billing-info.view')
         ->name('statement-of-account.index');
+    Route::get('/statement-of-account/archived', [StatementOfAccountController::class, 'archived'])
+        ->middleware('permission:statement-of-account.view,billing-info.view')
+        ->name('statement-of-account.archived');
     Route::get('/statement-of-account/print', [StatementOfAccountController::class, 'print'])
         ->middleware('permission:statement-of-account.view,billing-info.view')
         ->name('statement-of-account.print');
+    Route::get('/statement-of-account/{id}/print', [StatementOfAccountController::class, 'print'])
+        ->middleware('permission:statement-of-account.view,billing-info.view')
+        ->name('statement-of-account.print.id');
+    Route::get('/statement-of-account/{id}', [StatementOfAccountController::class, 'show'])
+        ->middleware('permission:statement-of-account.view,billing-info.view')
+        ->name('statement-of-account.show');
+    Route::post('/statement-of-account/{id}/mark-paid', [StatementOfAccountController::class, 'markAsPaid'])
+        ->middleware('permission:statement-of-account.edit,billing-info.edit')
+        ->name('statement-of-account.mark-paid');
+    Route::post('/statement-of-account/{id}/archive', [StatementOfAccountController::class, 'archive'])
+        ->middleware('permission:statement-of-account.edit,billing-info.edit')
+        ->name('statement-of-account.archive');
 
     // billing-info routes
     Route::get('/billing-info', [BillingInfoController::class, 'index'])->middleware('permission:billing-info.view')->name('billing-info.index');

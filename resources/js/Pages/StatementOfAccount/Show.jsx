@@ -1,23 +1,32 @@
 import { Head, Link } from '@inertiajs/react';
 import Layout from '@/Layouts/Layout';
 import { Button } from '@/Components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
-import { ArrowLeft, Printer, Download, FileText } from 'lucide-react';
+import { ArrowLeft, Printer, FileText } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
+import { useState } from 'react';
 
-export default function BillingInfoShow({ auth, billingInfo, billingInfoData = [], flash }) {
+export default function StatementOfAccountShow({ auth, soa, invoices = [], summary = null }) {
     const { theme } = useTheme();
-    const invoices = Array.isArray(billingInfoData)
-        ? billingInfoData
-        : (Array.isArray(billingInfo?.rawData) ? billingInfo.rawData : []);
+    const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+    const [previewUrl, setPreviewUrl] = useState(null);
 
     const handlePrint = () => {
-        window.open(route('billing-info.print', billingInfo.id), '_blank');
+        const params = new URLSearchParams({
+            auto_print: '0',
+        });
+        setPreviewUrl(`${route('statement-of-account.print.id', soa.id)}?${params.toString()}`);
+        setIsPreviewOpen(true);
     };
 
-    const handleDownload = () => {
-        window.location.href = route('billing-info.download', billingInfo.id);
+    const triggerPreviewPrint = () => {
+        const frame = document.getElementById('soa-preview-frame');
+        if (frame?.contentWindow) {
+            frame.contentWindow.focus();
+            frame.contentWindow.print();
+        }
     };
 
     const formatCurrency = (amount) => {
@@ -27,193 +36,190 @@ export default function BillingInfoShow({ auth, billingInfo, billingInfoData = [
         }).format(amount || 0);
     };
 
-    const formatDate = (date) => {
-        if (!date) return '-';
-        return new Date(date).toLocaleDateString('en-US', {
+    const formatDate = (value) => {
+        if (!value) return '-';
+        return new Date(value).toLocaleDateString('en-US', {
             year: 'numeric',
-            month: '2-digit',
+            month: 'short',
             day: '2-digit',
         });
     };
 
-    const totalAmount = invoices.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0) || 0;
+    const totalAmount = summary?.total_amount || soa?.total_amount || invoices.reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0);
 
     return (
         <Layout user={auth?.user}>
-            <Head title={`Billing Information - ${billingInfo.customer_code}`} />
+            <Head title={`Statement of Account - ${soa?.customer_name || soa?.customer_code}`} />
 
-            <div className={`min-h-screen transition-colors duration-200 ${
-                theme === 'dark' ? 'bg-slate-900' : 'bg-gray-50/50'
-            }`}>
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-                    {/* Header */}
-                    <div className="flex items-center justify-between">
-                        <Link href={route('billing-info.index')}>
-                            <Button variant="outline" size="sm">
-                                <ArrowLeft className="mr-2 h-4 w-4" />
-                                Back to Billing Information
-                            </Button>
-                        </Link>
-                        
+            <div className="space-y-6">
+                <div className={`rounded-2xl p-6 text-white shadow-lg transition-colors duration-200 ${
+                    theme === 'dark' ? 'bg-slate-800' : 'bg-slate-600'
+                }`}>
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                        <div>
+                            <h1 className="text-3xl lg:text-4xl font-bold tracking-tight">Statement of Account</h1>
+                            <p className="text-slate-300 text-sm sm:text-base mt-2">
+                                {soa?.customer_name || soa?.customer_code}
+                            </p>
+                        </div>
                         <div className="flex gap-2">
-                            <Button onClick={handlePrint} variant="outline">
+                            <Link href={route('statement-of-account.index')}>
+                                <Button variant="outline" className="bg-white text-slate-800 hover:bg-slate-100">
+                                    <ArrowLeft className="mr-2 h-4 w-4" />
+                                    Back to SOA
+                                </Button>
+                            </Link>
+                            <Button
+                                onClick={handlePrint}
+                                className="bg-white text-slate-800 hover:bg-slate-100"
+                            >
                                 <Printer className="mr-2 h-4 w-4" />
-                                Print
-                            </Button>
-                            <Button onClick={handleDownload}>
-                                <Download className="mr-2 h-4 w-4" />
-                                Download PDF
+                                Print SOA
                             </Button>
                         </div>
                     </div>
+                </div>
 
-                    {/* Warning Messages */}
-                    {(flash?.warning || billingInfo.warning_message) && (
-                        <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded">
-                            <div className="flex">
-                                <div className="flex-shrink-0">
-                                    <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
-                                        <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                                    </svg>
-                                </div>
-                                <div className="ml-3">
-                                    <p className="text-sm font-medium text-yellow-800">
-                                        {flash?.warning || billingInfo.warning_message}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Success Messages */}
-                    {flash?.success && (
-                        <div className="bg-green-50 border-l-4 border-green-400 p-4 rounded">
-                            <div className="flex">
-                                <div className="flex-shrink-0">
-                                    <svg className="h-5 w-5 text-green-400" viewBox="0 0 20 20" fill="currentColor">
-                                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                                    </svg>
-                                </div>
-                                <div className="ml-3">
-                                    <p className="text-sm font-medium text-green-800">{flash.success}</p>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Billing Information Details */}
+                {summary && (
                     <Card>
                         <CardHeader>
-                            <CardTitle>FBL5H Details</CardTitle>
+                            <CardTitle>Summary</CardTitle>
+                            <CardDescription>Statement of Account overview</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 gap-4 rounded-lg border p-4 md:grid-cols-4">
                                 <div>
-                                    <div className="text-xs text-muted-foreground">Customer Code</div>
-                                    <div className="font-medium">{billingInfo.customer_code}</div>
+                                    <div className="text-xs text-muted-foreground">Customer</div>
+                                    <div className="font-semibold">{summary.customer_name || summary.customer_code}</div>
                                 </div>
                                 <div>
-                                    <div className="text-xs text-muted-foreground">File Name</div>
-                                    <div className="font-medium">{billingInfo.file_name}</div>
+                                    <div className="text-xs text-muted-foreground">Date Range</div>
+                                    <div className="font-semibold">
+                                        {formatDate(summary.date_from)} - {formatDate(summary.date_to)}
+                                    </div>
                                 </div>
                                 <div>
-                                    <div className="text-xs text-muted-foreground">Upload Date</div>
-                                    <div className="font-medium">{formatDate(billingInfo.created_at)}</div>
-                                </div>
-                                <div>
-                                    <div className="text-xs text-muted-foreground">Total Records</div>
-                                    <div className="font-medium">{billingInfo.records_count}</div>
+                                    <div className="text-xs text-muted-foreground">Invoices</div>
+                                    <div className="font-semibold">{summary.records_count}</div>
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Total Amount</div>
-                                    <div className="font-medium text-lg text-green-600">{formatCurrency(totalAmount)}</div>
-                                </div>
-                                <div>
-                                    <div className="text-xs text-muted-foreground">Status</div>
-                                    <div className="font-medium">{billingInfo.upload_status}</div>
+                                    <div className="font-semibold text-green-600">{formatCurrency(totalAmount)}</div>
                                 </div>
                             </div>
                         </CardContent>
                     </Card>
+                )}
 
-                    {/* Billing Information Table */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Billing Information</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>#</TableHead>
-                                            <TableHead>Document Number</TableHead>
-                                            <TableHead>Customer Account</TableHead>
-                                            <TableHead>Document Date</TableHead>
-                                            <TableHead>Due Date</TableHead>
-                                            <TableHead>Customer Code</TableHead>
-                                            <TableHead className="text-right">Amount</TableHead>
-                                            <TableHead>Remarks</TableHead>
-                                            <TableHead className="w-[120px]">Actions</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {invoices && invoices.length > 0 ? (
-                                            invoices.map((invoice, index) => (
-                                                <TableRow key={invoice.id}>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Invoice Details</CardTitle>
+                        <CardDescription>
+                            {summary
+                                ? `Showing invoices for ${summary.customer_name || summary.customer_code} between ${formatDate(summary.date_from)} and ${formatDate(summary.date_to)}`
+                                : 'Invoice details for this Statement of Account'}
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>#</TableHead>
+                                        <TableHead>Document Date</TableHead>
+                                        <TableHead>Due Date</TableHead>
+                                        <TableHead>Document No.</TableHead>
+                                        <TableHead>PO Number</TableHead>
+                                        <TableHead className="text-right">Amount</TableHead>
+                                        <TableHead>Remarks</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {invoices && invoices.length > 0 ? (
+                                        <>
+                                            {invoices.map((invoice, index) => (
+                                                <TableRow key={invoice.id ?? index}>
                                                     <TableCell>{index + 1}</TableCell>
-                                                    <TableCell className="font-medium">
-                                                        {invoice.document_number || '-'}
-                                                    </TableCell>
-                                                    <TableCell>{invoice.customer_name || '-'}</TableCell>
                                                     <TableCell>{formatDate(invoice.document_date)}</TableCell>
-                                                    <TableCell>{formatDate(invoice.posting_date)}</TableCell>
-                                                    <TableCell>{invoice.customer_code || '-'}</TableCell>
+                                                    <TableCell>{formatDate(invoice.due_date)}</TableCell>
+                                                    <TableCell className="font-medium">
+                                                        {invoice.sales_invoice_number || invoice.document_number || '-'}
+                                                    </TableCell>
+                                                    <TableCell>{invoice.po_number || '-'}</TableCell>
                                                     <TableCell className="text-right font-medium">
                                                         {formatCurrency(invoice.amount)}
                                                     </TableCell>
                                                     <TableCell>{invoice.remarks || '-'}</TableCell>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-1">
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="h-8 w-8 p-0"
-                                                                title="Print"
-                                                                onClick={() => handlePrint()}
-                                                            >
-                                                                <Printer className="h-4 w-4" />
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="h-8 w-8 p-0"
-                                                                title="Download PDF"
-                                                                onClick={() => handleDownload()}
-                                                            >
-                                                                <Download className="h-4 w-4" />
-                                                            </Button>
-                                                        </div>
-                                                    </TableCell>
                                                 </TableRow>
-                                            ))
-                                        ) : (
+                                            ))}
                                             <TableRow>
-                                                <TableCell colSpan={10} className="text-center py-8">
-                                                    <div className="flex flex-col items-center gap-2">
-                                                        <FileText className="h-12 w-12 text-slate-400" />
-                                                        <p className="text-slate-600">No billing information found</p>
-                                                    </div>
+                                                <TableCell colSpan={5} className="text-right font-semibold">
+                                                    Total
                                                 </TableCell>
+                                                <TableCell className="text-right font-semibold">
+                                                    {formatCurrency(totalAmount)}
+                                                </TableCell>
+                                                <TableCell />
                                             </TableRow>
-                                        )}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                                        </>
+                                    ) : (
+                                        <TableRow>
+                                            <TableCell colSpan={7} className="py-10">
+                                                <div className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
+                                                    <FileText className="h-10 w-10" />
+                                                    <p>No invoice data available.</p>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </CardContent>
+                </Card>
             </div>
+
+            <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
+                <DialogContent className="max-w-6xl">
+                    <DialogHeader>
+                        <DialogTitle>Statement of Account Preview</DialogTitle>
+                        <DialogDescription>
+                            Review the generated Statement of Account. Use the Print button to print or save as PDF.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex justify-between gap-4 py-2">
+                        <div className="text-sm text-muted-foreground">
+                            {summary
+                                ? `${summary.customer_name || summary.customer_code} • ${formatDate(summary.date_from)} - ${formatDate(summary.date_to)}`
+                                : ''}
+                        </div>
+                        <div className="space-x-2">
+                            <Button size="sm" onClick={triggerPreviewPrint} disabled={!previewUrl}>
+                                <Printer className="mr-2 h-4 w-4" />
+                                Print
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => setIsPreviewOpen(false)}>
+                                Close
+                            </Button>
+                        </div>
+                    </div>
+                    <div className="h-[70vh] overflow-hidden rounded-lg border">
+                        {previewUrl ? (
+                            <iframe
+                                id="soa-preview-frame"
+                                title="Statement of Account Preview"
+                                src={previewUrl}
+                                className="h-full w-full"
+                                frameBorder="0"
+                            />
+                        ) : (
+                            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                                Generating preview...
+                            </div>
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
         </Layout>
     );
 }

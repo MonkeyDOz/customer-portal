@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\BillingInfoUpload;
 use App\Models\BillingInfoRawData;
+use App\Models\StatementOfAccount;
+use App\Models\StatementOfAccountItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -220,6 +222,105 @@ class BillingInfoController extends Controller
         }
         
         $billingInfoUpload->update($updateData);
+
+        // Auto-generate SOAs for each customer after successful file processing
+        if ($insertedCount > 0) {
+            $this->generateSOAsForUpload($billingInfoUpload);
+        }
+    }
+
+    /**
+     * Generate Statement of Accounts for each customer in the uploaded billing info
+     */
+    private function generateSOAsForUpload($billingInfoUpload)
+    {
+        try {
+            // Get all unique customers from the uploaded data
+            $customers = BillingInfoRawData::where('billing_info_upload_id', $billingInfoUpload->id)
+                ->whereNotNull('customer_code')
+                ->select('customer_code', DB::raw('MAX(customer_name) as customer_name'))
+                ->groupBy('customer_code')
+                ->get();
+
+            $generatedCount = 0;
+
+            foreach ($customers as $customer) {
+                // Get all invoices for this customer from this upload
+                $invoices = BillingInfoRawData::where('billing_info_upload_id', $billingInfoUpload->id)
+                    ->where('customer_code', $customer->customer_code)
+                    ->whereNotNull('document_date')
+                    ->orderBy('document_date')
+                    ->get();
+
+                if ($invoices->isEmpty()) {
+                    continue;
+                }
+
+                // Determine date range from invoices
+                $dateFrom = $invoices->min('document_date');
+                $dateTo = $invoices->max('document_date');
+
+                // Check if SOA already exists for this customer and date range from this upload
+                $existingSOA = StatementOfAccount::where('billing_info_upload_id', $billingInfoUpload->id)
+                    ->where('customer_code', $customer->customer_code)
+                    ->where('date_from', $dateFrom)
+                    ->where('date_to', $dateTo)
+                    ->first();
+
+                if ($existingSOA) {
+                    continue; // Skip if already generated
+                }
+
+                // Create SOA
+                $soa = StatementOfAccount::create([
+                    'billing_info_upload_id' => $billingInfoUpload->id,
+                    'customer_code' => $customer->customer_code,
+                    'customer_name' => $customer->customer_name,
+                    'date_from' => $dateFrom,
+                    'date_to' => $dateTo,
+                    'records_count' => $invoices->count(),
+                    'total_amount' => (float) $invoices->sum('amount'),
+                    'currency' => $invoices->first()->currency ?? 'PHP',
+                    'payment_terms' => 'NET 30',
+                    'status' => 'generated',
+                    'generated_by' => auth()->id(),
+                ]);
+
+                // Create SOA items
+                $sequence = 1;
+                foreach ($invoices as $invoice) {
+                    StatementOfAccountItem::create([
+                        'statement_of_account_id' => $soa->id,
+                        'billing_info_raw_data_id' => $invoice->id,
+                        'document_number' => $invoice->document_number,
+                        'sales_invoice_number' => $invoice->sales_invoice_number ?? $invoice->document_number,
+                        'document_date' => $invoice->document_date,
+                        'due_date' => $invoice->due_date,
+                        'po_number' => $invoice->po_number,
+                        'amount' => (float) $invoice->amount,
+                        'remarks' => $invoice->remarks,
+                        'sequence' => $sequence++,
+                    ]);
+                }
+
+                $generatedCount++;
+            }
+
+            // Update upload record with SOA generation info
+            if ($generatedCount > 0) {
+                $currentMessage = $billingInfoUpload->error_message ?? '';
+                $soaMessage = "Generated {$generatedCount} Statement(s) of Account.";
+                $billingInfoUpload->update([
+                    'error_message' => $currentMessage ? "{$currentMessage} {$soaMessage}" : $soaMessage,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            // Log error but don't fail the upload
+            \Log::error('Failed to generate SOAs after upload: ' . $e->getMessage(), [
+                'billing_info_upload_id' => $billingInfoUpload->id,
+                'exception' => $e,
+            ]);
+        }
     }
 
     /**
