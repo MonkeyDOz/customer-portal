@@ -21,6 +21,8 @@ class OrderSlip extends Model
         'status_id',
         'date_created',
         'created_by',
+        'signature',
+        'approved_date',
     ];
 
     protected $casts = [
@@ -29,6 +31,7 @@ class OrderSlip extends Model
         'status_id' => 'integer',
         'created_by' => 'integer',
         'date_created' => 'datetime',
+        'approved_date' => 'datetime',
     ];
 
     public function items()

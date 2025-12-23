@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use Illuminate\Support\Facades\Auth;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -23,39 +24,56 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        // Explicitly fetch users from their respective guards so we don't
+        // accidentally call role/permission methods on CustomerAccount.
+        $webUser = Auth::guard('web')->user();
+        $customer = Auth::guard('customer')->user();
+        
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user() ? [
-                    'id' => $request->user()->id,
-                    'name' => $request->user()->display_name,
-                    'email' => $request->user()->email,
-                    'username' => $request->user()->username,
-                    'user_firstname' => $request->user()->user_firstname,
-                    'user_lastname' => $request->user()->user_lastname,
-                    'full_name' => $request->user()->full_name,
-                    'display_name' => $request->user()->display_name,
-                    'emailadd' => $request->user()->emailadd,
-                    'photo' => $request->user()->photo,
-                    'status' => $request->user()->status,
-                    'user_status' => $request->user()->user_status,
-                    'user_levelid' => $request->user()->user_levelid,
-                    'user_groupid' => $request->user()->user_groupid,
-                    'companyid' => $request->user()->companyid,
-                       'roles' => $request->user()->roles()->select('sys_rolestb.id', 'sys_rolestb.rolename')->get()->map(function($role) {
-                           return [
-                               'id' => $role->id,
-                               'name' => $role->rolename,
-                               'rolename' => $role->rolename,
-                           ];
-                       }),
-                       'permissions' => $request->user()->getPermissions()->map(function($permission) {
-                           return [
-                               'id' => $permission->id,
-                               'permissionname' => $permission->permissionname,
-                               'permissiondescription' => $permission->permissiondescription,
-                           ];
-                       }),
+                // Backoffice / web user
+                'user' => $webUser ? [
+                    'id' => $webUser->id,
+                    'name' => $webUser->display_name,
+                    'email' => $webUser->email,
+                    'username' => $webUser->username,
+                    'user_firstname' => $webUser->user_firstname,
+                    'user_lastname' => $webUser->user_lastname,
+                    'full_name' => $webUser->full_name,
+                    'display_name' => $webUser->display_name,
+                    'emailadd' => $webUser->emailadd,
+                    'photo' => $webUser->photo,
+                    'status' => $webUser->status,
+                    'user_status' => $webUser->user_status,
+                    'user_levelid' => $webUser->user_levelid,
+                    'user_groupid' => $webUser->user_groupid,
+                    'companyid' => $webUser->companyid,
+                    'roles' => $webUser->roles()->select('sys_rolestb.id', 'sys_rolestb.rolename')->get()->map(function($role) {
+                        return [
+                            'id' => $role->id,
+                            'name' => $role->rolename,
+                            'rolename' => $role->rolename,
+                        ];
+                    }),
+                    'permissions' => $webUser->getPermissions()->map(function($permission) {
+                        return [
+                            'id' => $permission->id,
+                            'permissionname' => $permission->permissionname,
+                            'permissiondescription' => $permission->permissiondescription,
+                        ];
+                    }),
+                ] : null,
+                // Customer portal user
+                'customer' => $customer ? [
+                    'id' => $customer->id,
+                    'customer_name' => $customer->customer_name,
+                    'email' => $customer->email,
+                    'username' => $customer->username,
+                    'reference_number' => $customer->reference_number,
+                    'status_id' => $customer->status_id,
+                    'company_id' => $customer->company_id,
+                    'bp_code' => $customer->bp_code,
                 ] : null,
             ],
             'flash' => [
@@ -75,13 +93,27 @@ class HandleInertiaRequests extends Middleware
      */
     public function version(Request $request): ?string
     {
-        $user = $request->user();
-        if (!$user) {
+        $webUser = Auth::guard('web')->user();
+        $customer = Auth::guard('customer')->user();
+
+        if (!$webUser && !$customer) {
             return parent::version($request);
         }
 
-        $names = $user->getPermissions()->pluck('permissionname')->toArray();
-        sort($names);
-        return md5(implode('|', $names));
+        $versionString = '';
+
+        if ($webUser) {
+            $names = $webUser->getPermissions()->pluck('permissionname')->toArray();
+            sort($names);
+            $versionString .= 'user:' . implode('|', $names);
+        }
+
+        if ($customer) {
+            // Customer accounts don't have complex permissions; include id so
+            // their auth state still affects cache-busting.
+            $versionString .= '|customer:' . $customer->id;
+        }
+
+        return md5($versionString);
     }
 }

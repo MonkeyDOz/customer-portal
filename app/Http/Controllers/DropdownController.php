@@ -335,6 +335,35 @@ class DropdownController extends Controller
         }
     }
 
+    // Fetch branches (bp_code and invoice_name) from tbl_general_info
+    public function branches()
+    {
+        try {
+            $branches = GeneralInfo::select('bp_code', 'invoice_name')
+                ->whereNotNull('bp_code')
+                ->where('bp_code', '!=', '')
+                ->orderBy('bp_code')
+                ->get()
+                ->map(function ($branch) {
+                    return [
+                        'bp_code' => $branch->bp_code,
+                        'invoice_name' => $branch->invoice_name,
+                    ];
+                });
+            
+            return response()->json([
+                'success' => true,
+                'data' => $branches
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch branches',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
 
     // Add this method to the DropdownController class
     public function distributionChannels()

@@ -23,6 +23,8 @@ import {
   Printer,
   Save,
   X,
+  FileText,
+  Download,
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
 import { useEffect, useState } from 'react'
@@ -33,16 +35,30 @@ const csrfToken = typeof document !== 'undefined'
   ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
   : null
 
-// Get status display value from status object (tbl_customer_status)
+// Get status display value (align with backend mapping)
 const getStatusDisplay = (orderSlip) => {
   if (!orderSlip) return 'Pending'
-  if (orderSlip.status?.status_name) return orderSlip.status.status_name
-  if (orderSlip.status?.name) return orderSlip.status.name
-  if (typeof orderSlip.status === 'string') return orderSlip.status
-  if (orderSlip.status_id !== null && orderSlip.status_id !== undefined) {
-    return `Status ${orderSlip.status_id}`
+  const statusId = Number(orderSlip.status_id)
+  const statusFromObject = orderSlip.status?.status_name || orderSlip.status?.name
+  const statusFromString = typeof orderSlip.status === 'string' ? orderSlip.status : null
+
+  const mapById = (id) => {
+    switch (id) {
+      case 1: return 'NEW'
+      case 2: return 'APPROVED' // backend maps ongoing to approved for UI
+      case 3: return 'APPROVED'
+      case 4: return 'REJECTED'
+      case 5: return 'CANCELLED'
+      default: return null
+    }
   }
-  return 'Pending'
+
+  return (
+    mapById(statusId) ||
+    (statusFromObject && statusFromObject.toUpperCase()) ||
+    (statusFromString && statusFromString.toUpperCase()) ||
+    'PENDING'
+  )
 }
 
 // Format created by user name
@@ -73,6 +89,64 @@ const formatCreatedBy = (orderSlip) => {
   return '—'
 }
 
+// Format approver user name
+const formatApprover = (orderSlip) => {
+  if (orderSlip?.approved_by_user) {
+    const user = orderSlip.approved_by_user
+    const fullName = `${user.user_firstname || ''} ${user.user_lastname || ''}`.trim()
+    if (fullName) return fullName
+    return user.display_name || user.username || `User #${user.id || 'N/A'}`
+  }
+  const approvedBy = orderSlip?.approved_by
+  if (!approvedBy) {
+    // Fallback to approvedByName if available
+    if (orderSlip?.approvedByName && orderSlip.approvedByName.trim() !== '') {
+      return orderSlip.approvedByName
+    }
+    return '—'
+  }
+  if (typeof approvedBy === 'object') {
+    const fullName = `${approvedBy.user_firstname || ''} ${approvedBy.user_lastname || ''}`.trim()
+    if (fullName) return fullName
+    return approvedBy.name || 
+           approvedBy.display_name || 
+           approvedBy.full_name || 
+           approvedBy.username ||
+           `User #${approvedBy.id || 'N/A'}`
+  }
+  if (typeof approvedBy === 'string' && approvedBy.trim() !== '') {
+    return approvedBy
+  }
+  if (typeof approvedBy === 'number' || (typeof approvedBy === 'string' && !isNaN(approvedBy))) {
+    return `User #${approvedBy}`
+  }
+  return '—'
+}
+
+// Format date for display
+const formatDate = (dateString) => {
+  if (!dateString) return '—'
+  const date = new Date(dateString)
+  if (isNaN(date.getTime())) return '—'
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  const yyyy = date.getFullYear()
+  return `${mm}/${dd}/${yyyy}`
+}
+
+// Safe formatter that falls back to the raw string when parsing fails
+const formatDateSafe = (value) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (isNaN(date.getTime())) {
+    return typeof value === 'string' ? value : '—'
+  }
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  const yyyy = date.getFullYear()
+  return `${mm}/${dd}/${yyyy}`
+}
+
 // Format date for print display
 const formatDateForPrint = (dateString) => {
   if (!dateString) return ''
@@ -85,6 +159,45 @@ const formatDateForPrint = (dateString) => {
   return `${month} ${day}-${year}`
 }
 
+// Get status styling
+const getStatusStyling = (status) => {
+  const statusUpper = String(status || '').toUpperCase()
+  const statusConfig = {
+    'NEW': {
+      bg: 'bg-blue-100',
+      text: 'text-blue-800',
+      border: 'border-blue-200',
+      dot: 'bg-blue-500'
+    },
+    'PENDING': {
+      bg: 'bg-yellow-100',
+      text: 'text-yellow-800',
+      border: 'border-yellow-200',
+      dot: 'bg-yellow-500'
+    },
+    'APPROVED': {
+      bg: 'bg-emerald-100',
+      text: 'text-emerald-800',
+      border: 'border-emerald-200',
+      dot: 'bg-emerald-500'
+    },
+    'REJECTED': {
+      bg: 'bg-red-100',
+      text: 'text-red-800',
+      border: 'border-red-200',
+      dot: 'bg-red-500'
+    },
+    'CANCELLED': {
+      bg: 'bg-gray-100',
+      text: 'text-gray-800',
+      border: 'border-gray-200',
+      dot: 'bg-gray-500'
+    }
+  }
+  
+  return statusConfig[statusUpper] || statusConfig['PENDING']
+}
+
 // Extract series number from doc_num (format: OS:YYYYMMDDHHMMSS####)
 const extractSeriesNumber = (docNum) => {
   if (!docNum) return '—'
@@ -94,12 +207,11 @@ const extractSeriesNumber = (docNum) => {
   return docNum
 }
 
-// Helper function to format numbers for display (remove trailing zeros for decimals)
+// Format number for display
 const formatNumber = (value) => {
-  if (!value && value !== 0) return ''
+  if (!value && value !== 0) return '—'
   const num = parseFloat(value)
-  if (isNaN(num)) return ''
-  // If it's a whole number, display without decimals, otherwise show up to 2 decimals
+  if (isNaN(num)) return '—'
   return num % 1 === 0 ? num.toString() : num.toFixed(2).replace(/\.?0+$/, '')
 }
 
@@ -182,6 +294,11 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
     confirmLabel: 'Confirm',
     onConfirm: null,
   })
+  const [successDialog, setSuccessDialog] = useState({
+    open: false,
+    title: '',
+    message: '',
+  })
 
   useEffect(() => {
     setFormData(createInitialFormData(orderSlip))
@@ -200,9 +317,27 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
   }
 
   const displayArticles = formData.articles && formData.articles.length > 0 ? formData.articles : [{ ...emptyArticle }]
-  const currentStatusDisplay = getStatusDisplay(orderSlip)
-  const normalizedStatusDisplay = currentStatusDisplay?.toLowerCase()
-  const isProtectedStatus = ['approved', 'rejected', 'cancelled'].includes(normalizedStatusDisplay)
+  const statusDisplay = getStatusDisplay(orderSlip)
+  const statusStyling = getStatusStyling(statusDisplay)
+  const articles = orderSlip.articles || orderSlip.items || []
+  const normalizedStatusDisplay = statusDisplay?.toLowerCase()
+  const isProtectedStatus = ['APPROVED', 'REJECTED', 'CANCELLED'].includes(statusDisplay?.toUpperCase() || '')
+  
+  // Helper function to get full name (firstname + lastname)
+  const getFullName = (user) => {
+    if (!user) return null
+    if (user.user_firstname && user.user_lastname) {
+      return `${user.user_firstname} ${user.user_lastname}`.trim()
+    }
+    return null
+  }
+  
+  // Get requestor full name
+  const requestorFullName = orderSlip.preparedByName || 
+    (orderSlip.created_by_user ? getFullName(orderSlip.created_by_user) : null) ||
+    orderSlip.preparedBy || 
+    formatCreatedBy(orderSlip) ||
+    '—'
 
   const handlePrint = () => {
     window.print()
@@ -271,6 +406,21 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
     if (typeof callback === 'function') {
       callback()
     }
+  }
+
+  const openSuccessDialog = ({ title, message }) => {
+    setSuccessDialog({
+      open: true,
+      title,
+      message,
+    })
+  }
+
+  const closeSuccessDialog = () => {
+    setSuccessDialog((prev) => ({
+      ...prev,
+      open: false,
+    }))
   }
 
   const handleSaveClick = () => {
@@ -353,7 +503,17 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
       }
 
       setIsEditing(false)
-      window.location.reload()
+      
+      // Show success message
+      openSuccessDialog({
+        title: 'Order Slip Updated',
+        message: 'The order slip has been successfully updated.',
+      })
+      
+      // Reload after a short delay to show the success message
+      setTimeout(() => {
+        window.location.reload()
+      }, 2000)
     } catch (error) {
       console.error('Order slip update failed:', error)
       alert(error?.message || 'Failed to update order slip. Please try again.')
@@ -391,7 +551,16 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
         throw new Error(errorText || 'Failed to cancel order slip.')
       }
 
-      window.location.reload()
+      // Show success message
+      openSuccessDialog({
+        title: 'Order Slip Cancelled',
+        message: 'The order slip has been successfully cancelled.',
+      })
+      
+      // Reload after a short delay to show the success message
+      setTimeout(() => {
+        window.location.reload()
+      }, 2000)
     } catch (error) {
       console.error('Order slip cancel failed:', error)
       alert(error?.message || 'Failed to cancel order slip. Please try again.')
@@ -405,364 +574,561 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
       <div className="space-y-8">
         {/* Header Section */}
         <div className={`rounded-2xl p-4 sm:p-6 lg:p-8 text-white shadow-lg transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-600'
+          theme === 'dark' ? 'bg-slate-800' : 'bg-slate-600'
         }`}>
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="flex items-center gap-4">
               <Button
                 variant="ghost"
-              onClick={() => router.visit('/OrderSlip')}
-                className={`transition-colors duration-200 ${
-                  theme === 'dark'
-                    ? 'text-slate-200 hover:text-white hover:bg-slate-700'
-                    : 'text-white hover:bg-slate-500'
+                onClick={() => router.visit('/OrderSlip')}
+                className={`inline-flex items-center gap-2 transition-colors duration-200 ${
+                  theme === 'dark' 
+                    ? 'text-slate-200 hover:text-white hover:bg-slate-700/50' 
+                    : 'text-white hover:bg-white/20'
                 }`}
               >
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back</span>
               </Button>
-              <div className="flex-1">
+              <div>
                 <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">
-                View Order Slip {orderSlip.doc_num ? `#${orderSlip.doc_num}` : ''}
+                  Order Slip 
                 </h1>
-            </div>
-            <div className="ml-auto flex flex-col items-end gap-3">
-              {/* Status Display */}
-              <div className={`px-3 py-1.5 rounded-full text-sm font-semibold shadow-sm ${
-                normalizedStatusDisplay === 'approved' 
-                  ? 'bg-green-500/90 text-white'
-                  : normalizedStatusDisplay === 'rejected' || normalizedStatusDisplay === 'cancelled'
-                  ? 'bg-red-500/90 text-white'
-                  : normalizedStatusDisplay === 'pending'
-                  ? 'bg-yellow-500/90 text-white'
-                  : theme === 'dark'
-                  ? 'bg-slate-700/90 text-slate-100'
-                  : 'bg-white/20 text-white'
-              }`}>
-                Status: {currentStatusDisplay}
               </div>
-              
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2">
-                {!isProtectedStatus && (
-                  !isEditing ? (
-                    <Button
-                      type="button"
-                      onClick={handleEdit}
-                      disabled={isCancelling}
-                      className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-70"
-                    >
-                      <EditIcon className="h-4 w-4" />
-                      Edit
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        type="button"
-                        onClick={handleSaveClick}
-                        disabled={isSaving || isCancelling}
-                        className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 disabled:opacity-70"
-                      >
-                        <Save className="h-4 w-4" />
-                        {isSaving ? 'Saving...' : 'Save'}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleCancel}
-                        disabled={isSaving || isCancelling}
-                        className="inline-flex items-center gap-2"
-                      >
-                        <X className="h-4 w-4" />
-                        Cancel
-                      </Button>
-                    </>
-                  )
-                )}
-                {!isProtectedStatus && !isOrderSlipCancelled && (
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              {!isProtectedStatus && (
+                !isEditing ? (
                   <Button
                     type="button"
-                    variant="destructive"
-                    onClick={handleCancelOrderSlipClick}
-                    disabled={isCancelling || isSaving}
-                    className="inline-flex items-center gap-2"
+                    onClick={handleEdit}
+                    disabled={isCancelling}
+                    className={`inline-flex items-center gap-2 transition-colors duration-200 ${
+                      theme === 'dark' 
+                        ? 'bg-blue-600 hover:bg-blue-700 text-white' 
+                        : 'bg-blue-600 hover:bg-blue-700 text-white'
+                    }`}
                   >
-                    {isCancelling ? 'Cancelling...' : 'Cancel Order'}
+                    <EditIcon className="h-4 w-4" />
+                    Edit
                   </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Form Section - View Mode */}
-        <div className={`rounded-2xl border shadow-lg p-6 transition-colors duration-200 ${
-            theme === 'dark'
-              ? 'border-slate-700 bg-slate-800'
-              : 'border-slate-200 bg-white'
-        }`}>
-          <div className="space-y-6">
-            {/* Header Information */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className={`transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  Branch
-                </Label>
-                <Input
-                  value={formData.branch}
-                  onChange={(e) => handleFieldChange('branch', e.target.value)}
-                  disabled={isReadOnly}
-                  className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label className={`transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  Series Number
-                </Label>
-                <Input
-                  value={formData.seriesNumber}
-                  onChange={(e) => handleFieldChange('seriesNumber', e.target.value)}
-                  disabled={isReadOnly}
-                  className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-            />
-          </div>
-        </div>
-
-            {/* Vendor Information */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className={`transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  VENDOR CODE
-                </Label>
-                <Select
-                  value={formData.vendorCode}
-                  disabled={isReadOnly}
-                  onValueChange={(value) => {
-                    setFormData(prev => {
-                      const selectedVendor = vendors.find(v => v.code === value)
-                      return {
-                        ...prev,
-                        vendorCode: value,
-                        vendorName: selectedVendor ? (selectedVendor.name || '') : prev.vendorName
-                      }
-                    })
-                  }}
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      onClick={handleSaveClick}
+                      disabled={isSaving || isCancelling}
+                      className={`inline-flex items-center gap-2 transition-colors duration-200 ${
+                        theme === 'dark' 
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white' 
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      }`}
+                    >
+                      <Save className="h-4 w-4" />
+                      {isSaving ? 'Saving...' : 'Save'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleCancel}
+                      disabled={isSaving || isCancelling}
+                      className={`inline-flex items-center gap-2 transition-colors duration-200 ${
+                        theme === 'dark' 
+                          ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600' 
+                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                      }`}
+                    >
+                      <X className="h-4 w-4" />
+                      Cancel
+                    </Button>
+                  </>
+                )
+              )}
+              {!isProtectedStatus && !isOrderSlipCancelled && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleCancelOrderSlipClick}
+                  disabled={isCancelling || isSaving}
+                  className="inline-flex items-center gap-2"
                 >
-                  <SelectTrigger className={`transition-colors duration-200 ${inputStateClasses} ${isReadOnly ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}>
-                    <SelectValue placeholder="Select vendor code" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {vendors.map((vendor) => (
-                      <SelectItem key={vendor.id || vendor.code} value={vendor.code}>
-                        {vendor.code} - {vendor.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-          </div>
-
-              <div className="space-y-2">
-                <Label className={`transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  VENDOR NAME
-                </Label>
-                <Input
-                  value={formData.vendorName}
-                  onChange={(e) => handleFieldChange('vendorName', e.target.value)}
-                  disabled={isReadOnly}
-                  className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                />
-              </div>
+                  {isCancelling ? 'Cancelling...' : 'Cancel Order'}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                onClick={handlePrint}
+                className={`gap-2 transition-colors duration-200 ${
+                  theme === 'dark' 
+                    ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600' 
+                    : 'bg-slate-500 hover:bg-slate-400 text-white border-slate-400'
+                }`}
+              >
+                <Printer className="h-4 w-4" />
+                Print
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setShowPrintPreview(true)}
+                className={`gap-2 transition-colors duration-200 ${
+                  theme === 'dark' 
+                    ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600' 
+                    : 'bg-slate-500 hover:bg-slate-400 text-white border-slate-400'
+                }`}
+              >
+                <Download className="h-4 w-4" />
+                Download
+              </Button>
             </div>
+          </div>
+        </div>
 
-            {/* Article Details Table */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label className={`text-lg font-semibold transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  Article Details
-                </Label>
+        {/* Order Information Cards */}
+        <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Series Number</p>
+                <p className="text-2xl font-bold">{orderSlip.seriesNumber || orderSlip.doc_num || '—'}</p>
               </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Status</p>
+                <p className={`text-2xl font-bold ${
+                  statusDisplay?.toUpperCase() === 'APPROVED' ? 'text-emerald-400' :
+                  statusDisplay?.toUpperCase() === 'REJECTED' ? 'text-red-400' :
+                  statusDisplay?.toUpperCase() === 'NEW' ? 'text-blue-400' :
+                  statusDisplay?.toUpperCase() === 'PENDING' ? 'text-yellow-400' :
+                  statusDisplay?.toUpperCase() === 'CANCELLED' ? 'text-gray-400' :
+                  'text-yellow-400'
+                }`}>{statusDisplay || 'Pending'}</p>
+              </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Items</p>
+                <p className="text-3xl font-bold">{articles.length || 0}</p>
+              </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Date Prepared</p>
+                <p className="text-lg font-bold">{formatDate(orderSlip.datePrepared || orderSlip.created_at)}</p>
+              </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+        </div>
 
-              <div className={`rounded-lg border overflow-hidden transition-colors duration-200 ${
-                theme === 'dark' 
-                  ? 'border-slate-600 bg-slate-800' 
-                  : 'border-slate-200 bg-white'
-              }`}>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className={`transition-colors duration-200 ${
-                        theme === 'dark' ? 'bg-slate-700/50' : 'bg-slate-50/50'
-                      }`}>
-                        <TableHead className={`font-semibold transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>ARTICLE NO.</TableHead>
-                        <TableHead className={`font-semibold transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>ARTICLE DESCRIPTION</TableHead>
-                        <TableHead className={`font-semibold transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>ENDING INVTY QTY</TableHead>
-                        <TableHead className={`font-semibold transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>ENDING INVTY UOM</TableHead>
-                        <TableHead className={`font-semibold transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>SALES ORDER QTY</TableHead>
-                        <TableHead className={`font-semibold transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>SALES ORDER UOM</TableHead>
+        {/* Order Details */}
+        <div className={`rounded-lg border shadow-sm overflow-hidden transition-colors duration-200 ${
+          theme === 'dark' 
+            ? 'border-slate-700 bg-slate-800' 
+            : 'border-slate-200 bg-white'
+        }`}>
+          <div className={`px-4 py-2.5 border-b transition-colors duration-200 ${
+            theme === 'dark' 
+              ? 'bg-slate-700/50 border-slate-600' 
+              : 'bg-slate-50 border-slate-200'
+          }`}>
+            <h3 className={`text-base font-semibold transition-colors duration-200 ${
+              theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+            }`}>Order Slip Details</h3>
+          </div>
+          <div className="p-4">
+            {isEditing ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="space-y-2">
+                  <Label className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>
+                    Branch
+                  </Label>
+                  <Input
+                    value={formData.branch}
+                    onChange={(e) => handleFieldChange('branch', e.target.value)}
+                    disabled={isReadOnly}
+                    className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>
+                    Vendor Code
+                  </Label>
+                  <Select
+                    value={formData.vendorCode}
+                    disabled={isReadOnly}
+                    onValueChange={(value) => {
+                      setFormData(prev => {
+                        const selectedVendor = vendors.find(v => v.code === value)
+                        return {
+                          ...prev,
+                          vendorCode: value,
+                          vendorName: selectedVendor ? (selectedVendor.name || '') : prev.vendorName
+                        }
+                      })
+                    }}
+                  >
+                    <SelectTrigger className={`transition-colors duration-200 ${inputStateClasses} ${isReadOnly ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}>
+                      <SelectValue placeholder="Select vendor code" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {vendors.map((vendor) => (
+                        <SelectItem key={vendor.id || vendor.code} value={vendor.code}>
+                          {vendor.code} - {vendor.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>
+                    Vendor Name
+                  </Label>
+                  <Input
+                    value={formData.vendorName}
+                    onChange={(e) => handleFieldChange('vendorName', e.target.value)}
+                    disabled={isReadOnly}
+                    className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>
+                    Date Prepared
+                  </Label>
+                  <Input
+                    type="date"
+                    value={formData.datePrepared}
+                    onChange={(e) => handleFieldChange('datePrepared', e.target.value)}
+                    disabled={isReadOnly}
+                    className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>Branch:</span>
+                  <span className={`text-sm font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                  }`}>{orderSlip.branch || formData.branch || '—'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>Vendor Code:</span>
+                  <span className={`text-sm font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                  }`}>{orderSlip.vendorCode || orderSlip.vendor_code || formData.vendorCode || '—'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>Vendor Name:</span>
+                  <span className={`text-sm font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                  }`}>{orderSlip.vendorName || orderSlip.vendor_name || formData.vendorName || '—'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                  }`}>Prepared By:</span>
+                  <span className={`text-sm font-medium transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                  }`}>{orderSlip.preparedByName || requestorFullName || '—'}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Article Details Table */}
+        <div className={`rounded-2xl border shadow-lg overflow-hidden transition-colors duration-200 ${
+          theme === 'dark' 
+            ? 'border-slate-700 bg-slate-800' 
+            : 'border-slate-200 bg-white'
+        }`}>
+          <div className={`px-4 sm:px-6 py-4 border-b transition-colors duration-200 ${
+            theme === 'dark' 
+              ? 'bg-slate-700 border-slate-600' 
+              : 'bg-slate-50 border-slate-200'
+          }`}>
+            <h3 className={`text-lg font-semibold transition-colors duration-200 ${
+              theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+            }`}>Article Details</h3>
+          </div>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className={`transition-colors duration-200 ${
+                  theme === 'dark' ? 'bg-slate-700/50' : 'bg-slate-50/50'
+                }`}>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Article No.</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Article Description</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Ending Invty Qty</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Ending Invty UOM</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Sales Order Qty</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Sales Order UOM</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                      {displayArticles.map((article, index) => (
-                        <TableRow key={index} className={`transition-colors ${
-                          theme === 'dark' ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50/50'
-                        }`}>
-                          <TableCell>
-                            <Input
-                              value={article.articleNo}
-                              onChange={(e) => handleArticleChange(index, 'articleNo', e.target.value)}
-                              disabled={isReadOnly}
-                              className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Select
-                              value={article.articleDescription || ''}
-                              disabled={isReadOnly}
-                              onValueChange={(value) => handleArticleChange(index, 'articleDescription', value)}
-                            >
-                              <SelectTrigger className={`transition-colors duration-200 ${inputStateClasses} ${isReadOnly ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}>
-                                <SelectValue placeholder="Select article description" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {articleDescriptions.length > 0 ? (
-                                  articleDescriptions.map((desc, descIndex) => (
-                                    <SelectItem key={descIndex} value={desc}>
-                                      {desc}
-                                    </SelectItem>
+                {isEditing ? (
+                  displayArticles.map((article, index) => (
+                    <TableRow key={index} className={`transition-colors ${
+                      theme === 'dark' ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50/50'
+                    }`}>
+                      <TableCell>
+                        <Input
+                          value={article.articleNo}
+                          onChange={(e) => handleArticleChange(index, 'articleNo', e.target.value)}
+                          disabled={isReadOnly}
+                          className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Select
+                          value={article.articleDescription || ''}
+                          disabled={isReadOnly}
+                          onValueChange={(value) => handleArticleChange(index, 'articleDescription', value)}
+                        >
+                          <SelectTrigger className={`transition-colors duration-200 ${inputStateClasses} ${isReadOnly ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}>
+                            <SelectValue placeholder="Select article description" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {articleDescriptions.length > 0 ? (
+                              articleDescriptions.map((desc, descIndex) => (
+                                <SelectItem key={descIndex} value={desc}>
+                                  {desc}
+                                </SelectItem>
+                              ))
+                            ) : (
+                              <div className="px-2 py-1.5 text-sm text-slate-500">
+                                No descriptions available
+                              </div>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          value={article.endingInvtyQty}
+                          onChange={(e) => handleArticleChange(index, 'endingInvtyQty', e.target.value)}
+                          disabled={isReadOnly}
+                          className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          value={article.endingInvtyUom}
+                          onChange={(e) => handleArticleChange(index, 'endingInvtyUom', e.target.value)}
+                          disabled={isReadOnly}
+                          className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          value={article.salesOrderQty}
+                          onChange={(e) => handleArticleChange(index, 'salesOrderQty', e.target.value)}
+                          disabled={isReadOnly}
+                          className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          value={article.salesOrderUom}
+                          onChange={(e) => handleArticleChange(index, 'salesOrderUom', e.target.value)}
+                          disabled={isReadOnly}
+                          className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
+                        />
+                      </TableCell>
+                    </TableRow>
                   ))
                 ) : (
-                                  <div className="px-2 py-1.5 text-sm text-slate-500">
-                                    No descriptions available
-                                  </div>
-                                )}
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
-                          <TableCell>
-                            <Input
-                              type="number"
-                              value={article.endingInvtyQty}
-                              onChange={(e) => handleArticleChange(index, 'endingInvtyQty', e.target.value)}
-                              disabled={isReadOnly}
-                              className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                            />
-                    </TableCell>
-                          <TableCell>
-                            <Input
-                              value={article.endingInvtyUom}
-                              onChange={(e) => handleArticleChange(index, 'endingInvtyUom', e.target.value)}
-                              disabled={isReadOnly}
-                              className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                            />
-                  </TableCell>
-                          <TableCell>
-                            <Input
-                              type="number"
-                              value={article.salesOrderQty}
-                              onChange={(e) => handleArticleChange(index, 'salesOrderQty', e.target.value)}
-                              disabled={isReadOnly}
-                              className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                            />
-                  </TableCell>
-                          <TableCell>
-                            <Input
-                              value={article.salesOrderUom}
-                              onChange={(e) => handleArticleChange(index, 'salesOrderUom', e.target.value)}
-                              disabled={isReadOnly}
-                              className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                            />
-                  </TableCell>
-                </TableRow>
-                      ))}
+                  articles && articles.length > 0 ? (
+                    articles.map((article, index) => (
+                      <TableRow key={index} className={`transition-colors ${
+                        theme === 'dark' ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50/50'
+                      }`}>
+                        <TableCell className={`transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>
+                          {article.articleNo || article.article_num || '—'}
+                        </TableCell>
+                        <TableCell className={`transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>
+                          {article.articleDescription || article.article_description || '—'}
+                        </TableCell>
+                        <TableCell className={`transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>
+                          {formatNumber(article.endingInvtyQty || article.ending_inv_qty)}
+                        </TableCell>
+                        <TableCell className={`transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>
+                          {article.endingInvtyUom || article.ending_inv_uom || '—'}
+                        </TableCell>
+                        <TableCell className={`transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>
+                          {formatNumber(article.salesOrderQty || article.sales_order_qty)}
+                        </TableCell>
+                        <TableCell className={`transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>
+                          {article.salesOrderUom || article.sales_order_uom || '—'}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={6} className={`text-center py-8 transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                      }`}>
+                        No articles found
+                      </TableCell>
+                    </TableRow>
+                  )
+                )}
               </TableBody>
             </Table>
           </div>
         </div>
-      </div>
 
-            {/* Additional Information */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-200 dark:border-slate-700">
-              <div className="space-y-2">
-                <Label className={`transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  Created By
-                </Label>
-                <Input
-                  value={formData.createdByDisplay}
-                  onChange={(e) => handleFieldChange('createdByDisplay', e.target.value)}
-                  disabled={isReadOnly}
-                  className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                />
-        </div>
-              <div className="space-y-2">
-                <Label className={`transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  Status
-                </Label>
-                <Input
-                  value={formData.statusDisplay}
-                  onChange={(e) => handleFieldChange('statusDisplay', e.target.value)}
-                  disabled={isReadOnly}
-                  className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                />
-    </div>
-    <div className="space-y-2">
-                <Label className={`transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
-                }`}>
-                  Date Created
-                </Label>
-                <Input
-                  value={formData.dateCreatedDisplay}
-                  onChange={(e) => handleFieldChange('dateCreatedDisplay', e.target.value)}
-                  disabled={isReadOnly}
-                  className={`transition-colors duration-200 ${inputStateClasses} ${interactiveStateClasses}`}
-                />
+        {/* Request Details Section (for NEW status) */}
+        {statusDisplay?.toUpperCase() === 'NEW' && (
+          <div className={`rounded-lg transition-colors duration-200 p-4 sm:p-6 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <h4 className={`text-sm font-semibold mb-3 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+              Request Details
+            </h4>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-6">
+              <div className="flex items-center gap-2">
+                <p className={`text-xs font-medium ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Requested by:
+                </p>
+                <p className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-200' : 'text-slate-900'}`}>
+                  {requestorFullName}
+                </p>
               </div>
-      </div>
-
-            {/* Form Actions */}
-            <div className="flex items-center justify-end gap-4 pt-4 border-t border-slate-200 dark:border-slate-700">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowPrintPreview(true)}
-                className={`transition-colors duration-200 ${
-          theme === 'dark'
-                    ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600' 
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
-        }`}
-      >
-                <Printer className="h-4 w-4 mr-2" />
-                Print Preview
-              </Button>
+              <div className="flex items-center gap-2">
+                <p className={`text-xs font-medium ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Date Filed:
+                </p>
+                <p className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-200' : 'text-slate-900'}`}>
+                  {formatDateSafe(orderSlip.datePrepared || orderSlip.created_at || orderSlip.date_created)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <p className={`text-xs font-medium ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Approver Name:
+                </p>
+                <p className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-200' : 'text-slate-900'}`}>
+                  {orderSlip.approvedByName || '—'}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* Approval Signature & Date (placed after article details) */}
+        {(String(orderSlip.status_id) === '3' || statusDisplay?.toUpperCase() === 'APPROVED') && (
+          <div className={`rounded-lg transition-colors duration-200 p-4 sm:p-6 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <h4 className={`text-sm font-semibold mb-3 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+              Approval Details
+            </h4>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className={`text-sm ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+                Date Approved: {orderSlip.approved_date ? formatDateSafe(orderSlip.approved_date) : (orderSlip.approvedDate || orderSlip.approved_at || orderSlip.dateApproved ? formatDateSafe(orderSlip.approvedDate || orderSlip.approved_at || orderSlip.dateApproved) : '—')}
+              </div>
+              <div className={`text-sm ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+                <span className={`text-xs font-medium ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>Approver:</span>{' '}
+                {formatApprover(orderSlip)}
+              </div>
+              {(orderSlip.signature || orderSlip.signature_url || orderSlip.signatureUrl) ? (
+                <div className="flex items-center gap-3">
+                  <span className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>Signature:</span>
+                  <img
+                    src={orderSlip.signature || orderSlip.signature_url || orderSlip.signatureUrl || ''}
+                    alt="Signature"
+                    className="h-16 bg-white rounded-sm p-1 border border-slate-200/70"
+                    onError={(e) => {
+                      const currentSrc = e.target.src
+                      const baseUrl = window.location.origin
+                      const currentPath = currentSrc.replace(baseUrl, '')
+                      const docNum = orderSlip.doc_num || orderSlip.seriesNumber
+                      
+                      if (docNum) {
+                        const altPaths = [
+                          `/storage/order-slip-signatures/${encodeURIComponent(docNum)}.png`,
+                          `/storage/order-slip-signatures/${docNum.replace(/:/g, '%3A')}.png`,
+                          `/storage/order-slip-signatures/${docNum}.png`
+                        ].filter(path => !currentPath.includes(path))
+                        
+                        if (altPaths.length > 0 && !e.target.dataset.triedAlt) {
+                          e.target.dataset.triedAlt = 'true'
+                          e.target.src = altPaths[0]
+                        } else {
+                          e.target.style.display = 'none'
+                        }
+                      } else {
+                        e.target.style.display = 'none'
+                      }
+                    }}
+                  />
+                </div>
+              ) : (
+                <div className={`text-xs ${theme === 'dark' ? 'text-slate-500' : 'text-slate-500'}`}>
+                  Signature not available
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Confirmation Dialog */}
@@ -789,6 +1155,30 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
               disabled={isSaving || isCancelling}
             >
               {confirmDialog.confirmLabel || 'Confirm'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Success Dialog */}
+      <Dialog open={successDialog.open} onOpenChange={(open) => setSuccessDialog(prev => ({ ...prev, open }))}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-emerald-600 dark:text-emerald-400">{successDialog.title}</DialogTitle>
+          </DialogHeader>
+          {successDialog.message && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">{successDialog.message}</p>
+          )}
+          <div className="flex justify-end gap-2 mt-4">
+            <Button
+              type="button"
+              onClick={() => {
+                closeSuccessDialog()
+                window.location.reload()
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              OK
             </Button>
           </div>
         </DialogContent>
@@ -841,10 +1231,7 @@ export default function ViewOrderSlipDetails({ auth, orderSlip, vendors = [], ar
             
             {/* Header */}
             <div className="mb-4">
-              <div className="flex justify-between items-start mb-3">
-                <div className="text-left">
-                  <div className="text-xl font-bold">SM SUPERMARKET</div>
-                </div>
+              <div className="flex justify-end items-start mb-3">
                 <div className="text-right">
                   <div className="text-sm">Series#-{formData.seriesNumber || '—'}</div>
                 </div>

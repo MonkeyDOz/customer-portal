@@ -7,6 +7,7 @@ use App\Models\CustomerStatus;
 use App\Models\Material;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Carbon\Carbon;
@@ -31,6 +32,7 @@ class OrderSlipController extends Controller
             'status_id',
             'date_created',
             'created_by',
+            'bp_code',
         ];
 
         if (!in_array($sortField, $allowedSortFields, true)) {
@@ -236,6 +238,9 @@ class OrderSlipController extends Controller
             'approvedByRole' => 'nullable|string|max:255',
             'receivedByRole' => 'nullable|string|max:255',
             'datePrepared' => 'nullable|date',
+            'status_id' => 'nullable|integer',
+            'signature' => 'nullable|string',
+            'approvedDate' => 'nullable|date',
         ]);
 
         try {
@@ -253,11 +258,33 @@ class OrderSlipController extends Controller
 
             $orderSlip->items()->delete();
 
+            // Handle signature (png data URL)
+            $signaturePath = $orderSlip->signature;
+            if (!empty($validated['signature']) && str_starts_with($validated['signature'], 'data:image/png')) {
+                $data = explode(',', $validated['signature'], 2)[1] ?? null;
+                if ($data) {
+                    $binary = base64_decode($data);
+                    $filename = 'order-slip-signatures/' . ($newDocNum ?: $orderSlip->doc_num) . '.png';
+                    Storage::disk('public')->put($filename, $binary);
+                    $signaturePath = $filename;
+                }
+            }
+
+            $approvedDate = $orderSlip->approved_date;
+            if (!empty($validated['approvedDate'])) {
+                $approvedDate = Carbon::parse($validated['approvedDate']);
+            } elseif (($validated['status_id'] ?? $orderSlip->status_id) == 3) {
+                $approvedDate = now();
+            }
+
             $orderSlip->update([
                 'doc_num' => $newDocNum,
                 'branch' => $validated['branch'],
                 'vendor_code' => $validated['vendorCode'],
                 'vendor_name' => $validated['vendorName'] ?? null,
+                'status_id' => $validated['status_id'] ?? $orderSlip->status_id,
+                'signature' => $signaturePath,
+                'approved_date' => $approvedDate,
                 'date_created' => isset($validated['datePrepared']) && $validated['datePrepared']
                     ? Carbon::parse($validated['datePrepared'])
                     : $orderSlip->date_created,
@@ -317,17 +344,44 @@ class OrderSlipController extends Controller
         $orderSlip->loadMissing(['items', 'creator', 'status']);
         $firstItem = $orderSlip->items->first();
 
+        // Normalize status display for the UI tabs/list based on tbl_customer_status
+        $statusDisplay = match ((int) $orderSlip->status_id) {
+            1 => 'NEW',
+            2 => 'APPROVED', // treat ONGOING as APPROVED for UI
+            3 => 'APPROVED',
+            4 => 'REJECTED',
+            5 => 'CANCELLED',
+            default => strtoupper($orderSlip->status->status_name ?? 'PENDING'),
+        };
+
+        // Fetch BP Code from tbl_general_info
+        // Match by vendor_name to company or invoice_name
+        $bpCode = null;
+        if ($orderSlip->vendor_name) {
+            $generalInfo = \App\Models\GeneralInfo::where('company', $orderSlip->vendor_name)
+                ->orWhere('invoice_name', $orderSlip->vendor_name)
+                ->first();
+            
+            if ($generalInfo) {
+                $bpCode = $generalInfo->bp_code;
+            }
+        }
+
         return [
             'id' => $orderSlip->id,
             'doc_num' => $orderSlip->doc_num,
+            'bp_code' => $bpCode, // BP Code from tbl_general_info
             'branch' => $orderSlip->branch,
             'vendor_code' => $orderSlip->vendor_code,
             'vendor_name' => $orderSlip->vendor_name,
             'status_id' => $orderSlip->status_id,
-            'status' => $orderSlip->status ? [
+            'status' => $statusDisplay,
+            'status_detail' => $orderSlip->status ? [
                 'id' => $orderSlip->status->id,
                 'status_name' => $orderSlip->status->status_name,
             ] : null,
+            'signature' => $orderSlip->signature ? Storage::disk('public')->url($orderSlip->signature) : null,
+            'approved_date' => optional($orderSlip->approved_date)->toISOString(),
             'date_created' => optional($orderSlip->date_created)->toISOString(),
             'created_by' => $orderSlip->created_by,
             'created_by_user' => $orderSlip->creator ? [

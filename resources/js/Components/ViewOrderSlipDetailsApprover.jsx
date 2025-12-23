@@ -1,34 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Link } from '@inertiajs/react'
-import { Button } from "@/Components/ui/button"
-import { 
-  Building2, 
-  User, 
-  Mail, 
-  Phone, 
-  MapPin,
-  Clock,
-  FileText,
-  Upload,
-  ArrowLeft,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  Download,
-  Edit,
-  Save,
-  X,
-  ExternalLink,
-  Check,
-  History,
-  Users
-} from "lucide-react"
-import { useTheme } from '@/contexts/ThemeContext'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Components/ui/tooltip'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/Components/ui/dialog'
 import Layout from '@/Layouts/Layout'
-import { Input } from "@/Components/ui/input"
-import { Label } from "@/Components/ui/label"
+import { Button } from "@/Components/ui/button"
 import {
   Table,
   TableBody,
@@ -37,1881 +8,839 @@ import {
   TableHeader,
   TableRow,
 } from "@/Components/ui/table"
+import {
+  ArrowLeft,
+  Check,
+  X,
+  Printer,
+  Download,
+  FileText,
+} from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
+import { useEffect, useRef, useState } from 'react'
 import { router } from '@inertiajs/react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/Components/ui/dialog'
 
 const csrfToken = typeof document !== 'undefined'
   ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
   : null
 
-// Move InfoField outside the main component to prevent recreation
-const InfoField = ({ 
-  label, 
-  value, 
-  type = 'text', 
-  required = false, 
-  fieldName, 
-  isEditing, 
-  editedData, 
-  setEditedData, 
-  theme,
-  getTimeInputValue,
-  getFileDisplayName,
-  getDateInputValue,
-  formatValue,
-  handleViewFile,
-  handleDownloadFile,
-  getDocumentForField,
-  getStoredFileName
-}) => (
-  <div className="space-y-1">
-    <label className={`text-sm font-medium transition-colors duration-200 ${
-      theme === 'dark' ? 'text-slate-300' : 'text-slate-700'
-    }`}>
-      {label} {required && <span className="text-red-500">*</span>}
-    </label>
-    {isEditing ? (
-      <div className="space-y-2">
-        {type === 'select' ? (
-          <select
-            value={editedData[fieldName] ?? (value ?? '')}
-            onChange={(e) => setEditedData(prev => ({ ...prev, [fieldName]: e.target.value }))}
-            className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-              theme === 'dark' 
-                ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-            }`}
-          >
-            <option value="">Select {label}</option>
-            {/* Add your dropdown options here based on the field */}
-          </select>
-        ) : type === 'boolean' ? (
-          <select
-            value={editedData[fieldName] !== undefined ? editedData[fieldName] : (value ? '1' : '0')}
-            onChange={(e) => setEditedData(prev => ({ ...prev, [fieldName]: e.target.value === '1' }))}
-            className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-              theme === 'dark' 
-                ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-            }`}
-          >
-            <option value="0">No</option>
-            <option value="1">Yes</option>
-          </select>
-        ) : type === 'date' ? (
-          <input
-            type="date"
-            value={getDateInputValue(fieldName, value)}
-            onChange={(e) => setEditedData(prev => ({ ...prev, [fieldName]: e.target.value }))}
-            className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-              theme === 'dark' 
-                ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-            }`}
-          />
-        ) : type === 'time' ? (
-          <input
-            type="time"
-            step="60"
-            value={getTimeInputValue(fieldName, value)}
-            onChange={(e) => setEditedData(prev => ({ ...prev, [fieldName]: e.target.value }))}
-            className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-              theme === 'dark' 
-                ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-            }`}
-            placeholder={`Enter ${label.toLowerCase()}`}
-          />
-        ) : type === 'file' ? (
-          <div className="space-y-1">
-            {/* Show currently stored filename, if any */}
-            {(() => {
-              const displayName = getFileDisplayName(fieldName, value)
-              return displayName ? (
-                <div className={theme === 'dark' ? 'text-slate-300 text-sm' : 'text-slate-600 text-sm'}>
-                  Current: {displayName}
-                </div>
-              ) : null
-            })()}
-            <input
-              type="file"
-              onChange={(e) => {
-                const f = e.target.files && e.target.files[0] ? e.target.files[0] : null
-                setEditedData(prev => ({ ...prev, [fieldName]: f }))
-              }}
-              className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-                theme === 'dark' 
-                  ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                  : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-              }`}
-            />
-          </div>
-        ) : (
-          <input
-            type={type === 'tin' ? 'text' : type}
-            value={editedData[fieldName] !== undefined ? editedData[fieldName] : (value || '')}
-            onChange={(e) => setEditedData(prev => ({ ...prev, [fieldName]: e.target.value }))}
-            className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-              theme === 'dark' 
-                ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-            }`}
-            placeholder={`Enter ${label.toLowerCase()}`}
-          />
-        )}
-      </div>
-    ) : (
-      <div className={`p-3 rounded-lg border transition-colors duration-200 ${
-        theme === 'dark' 
-          ? 'bg-slate-700 border-slate-600 text-slate-100' 
-          : 'bg-slate-50 border-slate-200 text-slate-900'
-      }`}>
-        {formatValue(value, type, fieldName)}
-      </div>
-    )}
-  </div>
-)
+// Get status display value (align with backend mapping)
+const getStatusDisplay = (orderSlip) => {
+  if (!orderSlip) return 'Pending'
+  const statusId = Number(orderSlip.status_id)
+  const statusFromObject = orderSlip.status?.status_name || orderSlip.status?.name
+  const statusFromString = typeof orderSlip.status === 'string' ? orderSlip.status : null
 
-export default function ViewCustomerDetails({ customer }) {
-  const { theme } = useTheme()
-  const [showOptionalAddress, setShowOptionalAddress] = useState(false)
-  const [showOptionalBillingAddress, setShowOptionalBillingAddress] = useState(false)
-  const [isEditing, setIsEditing] = useState(false)
-  const [editedData, setEditedData] = useState({})
-  const [viewingFile, setViewingFile] = useState(null)
-  const [fileModalOpen, setFileModalOpen] = useState(false)
-  const [showApproveConfirm, setShowApproveConfirm] = useState(false)
-  const [showRejectConfirm, setShowRejectConfirm] = useState(false)
-  const [transactionHistoryCollapsed, setTransactionHistoryCollapsed] = useState(false)
-  const [transactionHistory, setTransactionHistory] = useState([])
-  const [approverSteps, setApproverSteps] = useState({})
-  const [processStatus, setProcessStatus] = useState({})
-  const [activeSequence, setActiveSequence] = useState(null)
-  const [sequence1Status, setSequence1Status] = useState('')
-  const [sequence2Approved, setSequence2Approved] = useState(false)
-
-  // Map fieldName -> tbl_attachment_type.doc_ref_number
-  const fieldToAttachmentType = {
-    signed_trade_discount_agreement_doc_id: 'ATMNT-001',
-    trade_asset_agreement_doc_id: 'ATMNT-002',
-    certificate_of_registration_bir_form_2303_or_tin_id_doc_id: 'ATMNT-003',
-    certificate_of_registration_bir_form_2303_doc_id: 'ATMNT-004',
-    two_valid_ids_doc_id: 'ATMNT-005',
-    proof_of_location_of_business_office_and_delivery_doc_id: 'ATMNT-006',
-    signed_paw_doc_id: 'ATMNT-007',
-    written_endorsement_doc_id: 'ATMNT-008',
-    articles_of_partnership_or_incorporation_doc_id: 'ATMNT-009',
-    business_permit_doc_id: 'ATMNT-010',
-    customer_credit_recommendation_form_doc_id: 'ATMNT-011',
+  const mapById = (id) => {
+    switch (id) {
+      case 1: return 'NEW'
+      case 2: return 'APPROVED' // backend maps ongoing to approved for UI
+      case 3: return 'APPROVED'
+      case 4: return 'REJECTED'
+      case 5: return 'CANCELLED'
+      default: return null
+    }
   }
-  
-  // Map fieldName -> backend upload field_key (CustomerDocumentController@store)
-const fieldToUploadKey = {
-  signed_trade_discount_agreement_doc_id: 'tradeDiscountAgreement',
-  trade_asset_agreement_doc_id: 'tradeAssetAgreement',
-  certificate_of_registration_bir_form_2303_or_tin_id_doc_id: 'bir2303FormOrTin',
-  certificate_of_registration_bir_form_2303_doc_id: 'bir2303Form',
-  two_valid_ids_doc_id: 'validIds',
-  proof_of_location_of_business_office_and_delivery_doc_id: 'proofOfLocation',
-  signed_paw_doc_id: 'signedPaw',
-  written_endorsement_doc_id: 'writtenEndorsement',
-  articles_of_partnership_or_incorporation_doc_id: 'articleOfPartnership',
-  business_permit_doc_id: 'businessPermit',
-  customer_credit_recommendation_form_doc_id: 'customerCreditRecommendationForm',
+
+  return (
+    mapById(statusId) ||
+    (statusFromObject && statusFromObject.toUpperCase()) ||
+    (statusFromString && statusFromString.toUpperCase()) ||
+    'PENDING'
+  )
 }
 
-const fileFieldNames = Object.keys(fieldToUploadKey)
+// Format date for display
+const formatDate = (dateString) => {
+  if (!dateString) return '—'
+  const date = new Date(dateString)
+  if (isNaN(date.getTime())) return '—'
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  const yyyy = date.getFullYear()
+  return `${mm}/${dd}/${yyyy}`
+}
 
-const booleanFieldNames = [
-  'trade_discount',
-  'trade_asset_request',
-]
+// Safe formatter that falls back to the raw string when parsing fails
+const formatDateSafe = (value) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (isNaN(date.getTime())) {
+    return typeof value === 'string' ? value : '—'
+  }
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  const yyyy = date.getFullYear()
+  return `${mm}/${dd}/${yyyy}`
+}
 
-const timeFieldNames = [
-  'opening_hours',
-]
+// Format number for display
+const formatNumber = (value) => {
+  if (!value && value !== 0) return '—'
+  const num = parseFloat(value)
+  if (isNaN(num)) return '—'
+  return num % 1 === 0 ? num.toString() : num.toFixed(2).replace(/\.?0+$/, '')
+}
 
-const dateFieldNames = [
-  'delivery_day',
-  'created_at',
-  'updated_at',
-]
-
-const selectFieldNames = [
-  'company',
-  'division',
-  'distribution_channel',
-  'customer_group',
-  'sales_office',
-  'sales_group',
-  'sales_agent',
-  'price_group',
-  'customer_type',
-  'mode_of_payment',
-  'requested_payment_terms',
-]
-
-const allFieldNames = [
-  // General
-  'company','invoice_name','bp_code','business_style','tin','opening_hours','delivery_day',
-  // Purchasing
-  'contact_person_pd','mobile_number_pd','email_address_pd',
-  // Accounting
-  'contact_person_ad','mobile_number_ad','email_address_ad',
-  // Shipping
-  'street_shipping_address','street2_shipping_address','district_shipping_address',
-  'house_number_shipping_address','postal_code_shipping_address','city_shipping_address',
-  'country_shipping_address','region_shipping_address',
-  // Billing
-  'street_billing_address','street2_billing_address','district_billing_address',
-  'house_number_billing_address','postal_code_billing_address','city_billing_address',
-  'country_billing_address','region_billing_address',
-  // Sales
-  'division','distribution_channel','customer_group','sales_office',
-  'sales_group','sales_agent','price_group',
-  // Billing info
-  'customer_type','mode_of_payment','requested_payment_terms',
-  'requested_credit_line','credit_line','other_payment_terms',
-  // Flags + dependent
-  'trade_discount','discount','signed_trade_discount_agreement_doc_id',
-  'trade_asset_request','trade_asset_agreement_doc_id',
-  // Documentary
-  'certificate_of_registration_bir_form_2303_or_tin_id_doc_id',
-  'certificate_of_registration_bir_form_2303_doc_id',
-  'two_valid_ids_doc_id',
-  'proof_of_location_of_business_office_and_delivery_doc_id',
-  'signed_paw_doc_id',
-  'written_endorsement_doc_id',
-  'articles_of_partnership_or_incorporation_doc_id',
-  'business_permit_doc_id',
-  'customer_credit_recommendation_form_doc_id',
-  // System
-  'created_at','updated_at','created_by','status_id',
-]
-
-    // documentsByType: { [attachment_type]: Array<{ id, file_path, ... }> }
-    const [documentsByType, setDocumentsByType] = useState({})
-  
-    useEffect(() => {
-      const loadDocs = async () => {
-        if (!customer?.doc_id) return
-        try {
-          const res = await fetch(`/api/customer-documents/by-doc?doc_id=${encodeURIComponent(customer.doc_id)}`)
-          if (!res.ok) return
-          const docs = await res.json()
-          const map = {}
-          for (const d of docs) {
-            if (d?.attachment_type) {
-              if (!map[d.attachment_type]) {
-                map[d.attachment_type] = []
-              }
-              map[d.attachment_type].push(d)
-            }
-          }
-          setDocumentsByType(map)
-        } catch (e) {
-          console.error('Failed to load documents for customer', e)
-        }
-      }
-      loadDocs()
-    }, [customer?.doc_id])
-
-    // Load transaction history and approvers workflow data
-    // TODO: Replace with actual API endpoint when ready
-    // Expected API response structure:
-    // {
-    //   transactionHistory: [
-    //     { sequence: number, actor_id: string, actor_display_name?: string, new_status: string, remarks?: string, created_at: string, event?: string }
-    //   ],
-    //   approverSteps: {
-    //     [sequence: string]: [
-    //       { actor_id: string, action: string, is_parallel?: boolean, note?: string }
-    //     ]
-    //   },
-    //   processStatus: {
-    //     [key: string]: string // key format: "sequence|actor_id|action"
-    //   },
-    //   activeSequence: number,
-    //   sequence1Status: string,
-    //   sequence2Approved: boolean
-    // }
-    useEffect(() => {
-      const loadWorkflowData = async () => {
-        if (!customer?.id && !customer?.doc_id) return
-        try {
-          // TODO: Replace with actual API endpoint
-          // const res = await fetch(`/api/customer-workflow/${customer.id || customer.doc_id}`)
-          // if (!res.ok) return
-          // const data = await res.json()
-          // setTransactionHistory(data.transactionHistory || [])
-          // setApproverSteps(data.approverSteps || {})
-          // setProcessStatus(data.processStatus || {})
-          // setActiveSequence(data.activeSequence || null)
-          // setSequence1Status(data.sequence1Status || '')
-          // setSequence2Approved(data.sequence2Approved || false)
-
-          // Static mock data for preview
-          const mockTransactionHistory = [
-            {
-              sequence: 1,
-              actor_id: 'john.doe',
-              actor_display_name: 'John Doe',
-              new_status: 'Waiting for Approval',
-              remarks: '',
-              created_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'INSERT'
-            },
-            {
-              sequence: 1,
-              actor_id: 'john.doe',
-              actor_display_name: 'John Doe',
-              new_status: 'Submitted',
-              remarks: 'Request submitted for approval',
-              created_at: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 2,
-              actor_id: 'jane.smith',
-              actor_display_name: 'Jane Smith',
-              new_status: 'Approved',
-              remarks: 'Approved by cost center manager',
-              created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer1',
-              actor_display_name: 'Accounting Reviewer 1',
-              new_status: 'Waiting for Approval',
-              remarks: '',
-              created_at: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer2',
-              actor_display_name: 'Accounting Reviewer 2',
-              new_status: 'Waiting for Approval',
-              remarks: '',
-              created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer1',
-              actor_display_name: 'Accounting Reviewer 1',
-              new_status: 'Return to Requestor',
-              remarks: 'Additional documentation required',
-              created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 1,
-              actor_id: 'john.doe',
-              actor_display_name: 'John Doe',
-              new_status: 'Waiting for Approval',
-              remarks: 'Resubmitted with updated documents',
-              created_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 3,
-              actor_id: 'accounting.reviewer1',
-              actor_display_name: 'Accounting Reviewer 1',
-              new_status: 'Approved',
-              remarks: 'Documents verified and approved',
-              created_at: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            },
-            {
-              sequence: 4,
-              actor_id: 'accounting.manager',
-              actor_display_name: 'Accounting Manager',
-              new_status: 'Approved',
-              remarks: 'Final approval granted',
-              created_at: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
-              event: 'UPDATE'
-            }
-          ]
-
-          const mockApproverSteps = {
-            '1': [
-              {
-                actor_id: 'john.doe',
-                action: 'REQUESTOR',
-                is_parallel: false
-              }
-            ],
-            '2': [
-              {
-                actor_id: 'jane.smith',
-                action: 'APPROVER',
-                is_parallel: false
-              }
-            ],
-            '3': [
-              {
-                actor_id: 'accounting.reviewer1',
-                action: 'REVIEWER',
-                is_parallel: true,
-                note: 'One approval only'
-              },
-              {
-                actor_id: 'accounting.reviewer2',
-                action: 'REVIEWER',
-                is_parallel: true,
-                note: 'One approval only'
-              }
-            ],
-            '4': [
-              {
-                actor_id: 'accounting.manager',
-                action: 'APPROVER',
-                is_parallel: false
-              }
-            ],
-            '5': [
-              {
-                actor_id: 'controller.user',
-                action: 'REVIEWER',
-                is_parallel: false
-              }
-            ],
-            '6': [
-              {
-                actor_id: 'cashier.user',
-                action: 'PROCESSOR',
-                is_parallel: false
-              }
-            ]
-          }
-
-          const mockProcessStatus = {
-            '1|john.doe|REQUESTOR': 'Waiting for Approval',
-            '2|jane.smith|APPROVER': 'Approved',
-            '3|accounting.reviewer1|REVIEWER': 'Approved',
-            '3|accounting.reviewer2|REVIEWER': 'SKIPPED',
-            '4|accounting.manager|APPROVER': 'Approved',
-            '5|controller.user|REVIEWER': 'Waiting for Approval',
-            '6|cashier.user|PROCESSOR': 'Waiting for Approval'
-          }
-
-          setTransactionHistory(mockTransactionHistory)
-          setApproverSteps(mockApproverSteps)
-          setProcessStatus(mockProcessStatus)
-          setActiveSequence(5)
-          setSequence1Status('Waiting for Approval')
-          setSequence2Approved(true)
-        } catch (e) {
-          console.error('Failed to load workflow data', e)
-        }
-      }
-      loadWorkflowData()
-    }, [customer?.id, customer?.doc_id])
-  
-    const getDocumentForField = useCallback((fieldName) => {
-      const at = fieldToAttachmentType[fieldName]
-      if (!at) return null
-      const docs = documentsByType[at] || []
-      return docs[0] || null  // Return first document for single file display
-    }, [documentsByType])
-    
-    // New function to get all documents for a field (for multiple file support)
-    const getAllDocumentsForField = useCallback((fieldName) => {
-      const at = fieldToAttachmentType[fieldName]
-      if (!at) return []
-      return documentsByType[at] || []
-    }, [documentsByType])
-  
-  const getStoredFileName = useCallback((doc) => {
-    if (!doc?.file_path) return null
-    try {
-      const url = new URL(doc.file_path, window.location.origin)
-      const parts = url.pathname.split('/')
-      return parts[parts.length - 1] || null
-    } catch {
-      const parts = String(doc.file_path).split('/')
-      return parts[parts.length - 1] || null
+// Get status styling
+const getStatusStyling = (status) => {
+  const statusUpper = String(status || '').toUpperCase()
+  const statusConfig = {
+    'NEW': {
+      bg: 'bg-blue-100',
+      text: 'text-blue-800',
+      border: 'border-blue-200',
+      dot: 'bg-blue-500'
+    },
+    'PENDING': {
+      bg: 'bg-yellow-100',
+      text: 'text-yellow-800',
+      border: 'border-yellow-200',
+      dot: 'bg-yellow-500'
+    },
+    'APPROVED': {
+      bg: 'bg-emerald-100',
+      text: 'text-emerald-800',
+      border: 'border-emerald-200',
+      dot: 'bg-emerald-500'
+    },
+    'REJECTED': {
+      bg: 'bg-red-100',
+      text: 'text-red-800',
+      border: 'border-red-200',
+      dot: 'bg-red-500'
+    },
+    'CANCELLED': {
+      bg: 'bg-gray-100',
+      text: 'text-gray-800',
+      border: 'border-gray-200',
+      dot: 'bg-gray-500'
     }
-  }, [])
+  }
   
-  // Normalize a single time into 24h HH:MM (accepts 9, 9am, 9:30 PM, 09:30:00, etc.)
-  const formatTo24hTime = useCallback((input) => {
-    if (!input && input !== 0) return ''
-    const s = String(input).trim().toLowerCase()
-  
-    // If already HH:MM or HH:MM:SS (24h), normalize to HH:MM
-    const m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/)
-    if (m24) {
-      let hh = parseInt(m24[1], 10)
-      const mm = m24[2]
-      if (isNaN(hh) || hh > 23) return s
-      return `${String(hh).padStart(2,'0')}:${mm}`
-    }
-  
-    // Extract hour/minute + am/pm
-    const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i)
-    if (m) {
-      let hh = parseInt(m[1], 10)
-      let mm = m[2] ? m[2] : '00'
-      const ap = m[3]
-  
-      if (isNaN(hh) || hh < 0 || hh > 12) return s
-      if (ap === 'pm' && hh !== 12) hh += 12
-      if (ap === 'am' && hh === 12) hh = 0
-  
-      return `${String(hh).padStart(2,'0')}:${mm}`
-    }
-  
-    // Fallback: return original if unrecognized
-    return s
-  }, [])
-  
-    // Convert "HH:MM" (24h) to "h:MM AM/PM"
-    const toAmPm = useCallback((hhmm) => {
-      const m = String(hhmm).match(/^(\d{1,2}):(\d{2})$/)
-      if (!m) return hhmm
-      let h = parseInt(m[1], 10)
-      const mm = m[2]
-      if (isNaN(h)) return hhmm
-      const ap = h >= 12 ? 'PM' : 'AM'
-      h = h % 12
-      if (h === 0) h = 12
-      return `${h}:${mm} ${ap}`
-    }, [])
-  
-      // Smart display: show only AM/PM for 00–12, and "HH:MM (h:MM AM/PM)" for 13–23
-      const displayTimeSmart = useCallback((raw) => {
-        const t24 = formatTo24hTime(raw)
-        const m = String(t24).match(/^(\d{1,2}):(\d{2})$/)
-        if (!m) return String(raw)
-        const hh = parseInt(m[1], 10)
-        if (isNaN(hh)) return String(raw)
-        return hh >= 13 ? `${t24} (${toAmPm(t24)})` : `${toAmPm(t24)}`
-      }, [formatTo24hTime, toAmPm])
-  
-  // Helper functions to prevent re-mounting issues
-  const getTimeInputValue = useCallback((fieldName, value) => {
-    if (editedData[fieldName] !== undefined) {
-      return editedData[fieldName]
-    }
-    
-    const v = value ? String(value) : ''
-    const sep = v.includes('-') || v.toLowerCase().includes(' to ')
-    // If stored as a range, leave blank for explicit user entry
-    if (sep) return ''
-    return formatTo24hTime(v)
-  }, [editedData, formatTo24hTime])
-  
-  const getFileDisplayName = useCallback((fieldName, value) => {
-    const doc = fieldName ? getDocumentForField(fieldName) : null
-    return (typeof value === 'object' && value?.name) ? value.name :
-           (doc && getStoredFileName(doc)) ? getStoredFileName(doc) :
-           (typeof value === 'string' ? value : null)
-  }, [getDocumentForField, getStoredFileName])
-  
-  const getDateInputValue = useCallback((fieldName, value) => {
-    if (editedData[fieldName] !== undefined) {
-      return editedData[fieldName]
-    }
-    return value ? new Date(value).toISOString().split('T')[0] : ''
-  }, [editedData])
-  
-  const formatValue = useCallback((value, type = 'text', fieldName) => {
-    if (value === null || value === undefined || value === '') {
-      return <span className="text-slate-400 italic">Not provided</span>
-    }
-    
-    switch (type) {
-      case 'file': {
-        const docs = getAllDocumentsForField(fieldName)
+  return statusConfig[statusUpper] || statusConfig['PENDING']
+}
 
-        if (docs.length > 1) {
-          return (
-            <div className="space-y-1">
-              <div className="text-xs text-slate-500">{docs.length} file(s)</div>
-              <ul className="space-y-1">
-                {docs.map((doc, idx) => {
-                  const displayName = getStoredFileName(doc) || `Document ${idx + 1}`
-                  return (
-                    <li key={doc.id || idx} className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="h-4 w-4 text-blue-500 flex-shrink-0" />
-                        <span className="text-blue-600 hover:underline cursor-pointer truncate">
-                          {displayName}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <Button 
-                          size="sm" 
-                          variant="ghost" 
-                          className="h-6 w-6 p-0"
-                          onClick={() => handleViewFile(doc.id, fieldName)}
-                          title="View file"
-                        >
-                          <Eye className="h-3 w-3" />
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          variant="ghost" 
-                          className="h-6 w-6 p-0"
-                          onClick={() => handleDownloadFile(doc.id, fieldName)}
-                          title="Download file"
-                        >
-                          <Download className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          )
-        }
+export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
+  const { theme } = useTheme()
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false)
+  const [showRejectConfirm, setShowRejectConfirm] = useState(false)
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [signatureData, setSignatureData] = useState(null)
+  const [signatureError, setSignatureError] = useState(null)
+  const [showSuccessMessage, setShowSuccessMessage] = useState(false)
+  const canvasRef = useRef(null)
+  const drawingRef = useRef(false)
 
-        // Single document display (aligned with the list items)
-        const doc = fieldName ? getDocumentForField(fieldName) : null
-        const displayName =
-          (typeof value === 'object' && value?.name) ? value.name :
-          (doc && getStoredFileName(doc)) ? getStoredFileName(doc) :
-          (typeof value === 'string' ? value : 'Document')
+  // Initialize signature canvas
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    ctx.lineWidth = 2
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = theme === 'dark' ? '#e2e8f0' : '#0f172a'
+  }, [theme, showApproveConfirm])
 
-        return (
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <FileText className="h-4 w-4 text-blue-500 flex-shrink-0" />
-              <span className="text-blue-600 hover:underline cursor-pointer truncate">
-                {displayName}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 flex-shrink-0">
-              <Button 
-                size="sm" 
-                variant="ghost" 
-                className="h-6 w-6 p-0"
-                onClick={() => handleViewFile(value, fieldName)}
-                title="View file"
-              >
-                <Eye className="h-3 w-3" />
-              </Button>
-              <Button 
-                size="sm" 
-                variant="ghost" 
-                className="h-6 w-6 p-0"
-                onClick={() => handleDownloadFile(value, fieldName)}
-                title="Download file"
-              >
-                <Download className="h-3 w-3" />
-              </Button>
-            </div>
-          </div>
-        )
-      }
-      
-      case 'boolean':
-        return (
-          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-            value 
-              ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
-              : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-          }`}>
-            {value ? 'Yes' : 'No'}
-          </span>
-        )
-      
-      case 'select':
-        return <span className="font-medium">{value}</span>
-      
-      case 'status':
-        return (
-          <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-            customer.status_relation ? 
-              `${getStatusStyling(customer.status_relation.status_name).bg} ${getStatusStyling(customer.status_relation.status_name).text} border ${getStatusStyling(customer.status_relation.status_name).border}` :
-              'bg-gray-100 text-gray-800 border border-gray-200'
-          }`}>
-            <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
-              customer.status_relation ? 
-                getStatusStyling(customer.status_relation.status_name).dot :
-                'bg-gray-500'
-            }`}></div>
-            {customer.status_relation ? customer.status_relation.status_name : 'Unknown'}
-          </span>
-        )
-      
-        case 'date':
-          if (!value) return <span className="text-slate-400 italic">Not provided</span>
-          const date = new Date(value)
-          return <span>{isNaN(date.getTime()) ? value : date.toLocaleDateString()}</span>
-        
-          case 'time': {
-            // Supports single time or ranges like "9am-6pm" / "09:00 - 18:00"
-            const v = String(value).trim()
-            if (!v) return <span className="text-slate-400 italic">Not provided</span>
-            const sep = v.includes('-') ? '-' : (v.toLowerCase().includes(' to ') ? ' to ' : null)
-            if (sep) {
-              const [a, b] = v.split(sep)
-              return <span>{displayTimeSmart(a)} - {displayTimeSmart(b)}</span>
-            }
-            return <span>{displayTimeSmart(v)}</span>
-          }
-        
-        case 'tin':
-          if (!value) return <span className="text-slate-400 italic">Not provided</span>
-          const digits = String(value).replace(/\D/g, '')
-          if (!digits) return <span className="text-slate-400 italic">Not provided</span>
-          const groups = digits.length <= 9 ? [3,3,3] : (digits.length <= 12 ? [3,3,3,3] : [3,3,3,3,3])
-          let i = 0, parts = []
-        for (const size of groups) {
-          if (i >= digits.length) break
-          parts.push(digits.slice(i, i + size))
-          i += size
-        }
-        return <span className="font-mono tracking-wider">{parts.join('-')}</span>
-      
-      default:
-        return <span>{value}</span>
-    }
-  }, [getDocumentForField, getAllDocumentsForField, getStoredFileName, displayTimeSmart, customer.status_relation])
-  
-  const handleEdit = useCallback(() => {
-    setIsEditing(true)
-    setEditedData({})
-  }, [])
-  
-  const handleSave = useCallback(async () => {
-    try {
-      const payload = {}
-      const docId = customer?.doc_id
-  
-      // 1) Files: upload any new file selected; otherwise keep existing doc id from customer
-      for (const field of fileFieldNames) {
-        const editedVal = editedData[field]
-        const hasNewFile = editedVal instanceof File
-        if (hasNewFile) {
-          const form = new FormData()
-          form.append('field_key', fieldToUploadKey[field])
-          if (docId) form.append('doc_id', docId)
-          form.append('file', editedVal)
-  
-          const res = await fetch('/api/customer-documents/upload', {
-            method: 'POST',
-            body: form,
-            credentials: 'same-origin',
-            headers: {
-              'X-CSRF-TOKEN': csrfToken || '',
-              'X-Requested-With': 'XMLHttpRequest',
-            },
-          })
-          const uploaded = await res.json()
-          payload[field] = uploaded?.id ?? null
-        } else {
-          // keep existing doc id (if any)
-          payload[field] = customer?.[field] ?? null
-        }
-      }
-  
-      // 2) Non-file fields: send all
-      for (const field of allFieldNames) {
-        if (fileFieldNames.includes(field)) continue
-  
-        let val = editedData[field] !== undefined ? editedData[field] : customer?.[field]
-  
-        // Normalize booleans
-        if (booleanFieldNames.includes(field)) {
-          if (typeof val === 'string') {
-            val = val === '1' || val === 'true'
-          } else {
-            val = Boolean(val)
-          }
-        }
-  
-        // Normalize time (single values only; ranges are passed through as-is)
-        if (timeFieldNames.includes(field)) {
-          const v = val ? String(val).trim() : ''
-          if (v) {
-            const hasRange = v.includes('-') || v.toLowerCase().includes(' to ')
-            val = hasRange ? v : formatTo24hTime(v)
-          }
-        }
-  
-        // Normalize dates to YYYY-MM-DD if valid
-        if (dateFieldNames.includes(field) && val) {
-          const d = new Date(val)
-          if (!isNaN(d.getTime())) {
-            val = d.toISOString().split('T')[0]
-          }
-        }
-  
-        payload[field] = val ?? null
-      }
-  
-      // 3) Persist
-      const updateRes = await fetch(`/api/general-info/${customer.id}`, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrfToken || '',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify(payload),
-      })
-      if (!updateRes.ok) {
-        const err = await updateRes.text().catch(() => '')
-        throw new Error(`Update failed: ${err || updateRes.status}`)
-      }
-  
-      setIsEditing(false)
-      setEditedData({})
-      window.location.reload()
-    } catch (e) {
-      console.error(e)
-      alert(e?.message || 'Failed to save changes')
-    }
-  }, [editedData, customer, formatTo24hTime])
-  
-  const handleCancel = useCallback(() => {
-    setIsEditing(false)
-    setEditedData({})
-  }, [])
-  
-  const handleApprove = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/general-info/${customer.id}`, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrfToken || '',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify({ status_id: 3 }) // APPROVED
-      })
-      if (!res.ok) {
-        const err = await res.text().catch(() => '')
-        throw new Error(`Approve failed: ${err || res.status}`)
-      }
-      window.location.reload()
-    } catch (e) {
-      console.error(e)
-      alert(e?.message || 'Failed to approve')
-    }
-  }, [customer?.id])
-  
-  const handleReject = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/general-info/${customer.id}`, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrfToken || '',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify({ status_id: 4 }) // REJECTED
-      })
-      if (!res.ok) {
-        const err = await res.text().catch(() => '')
-        throw new Error(`Reject failed: ${err || res.status}`)
-      }
-      window.location.reload()
-    } catch (e) {
-      console.error(e)
-      alert(e?.message || 'Failed to reject')
-    }
-  }, [customer?.id])
-  
-  const handleViewFile = useCallback(async (fileValue, fieldName) => {
-    let documentId = (typeof fileValue === 'number') ? fileValue : (fileValue && fileValue.id)
-  
-    if (!documentId && fieldName && customer?.doc_id) {
-      const attachmentType = fieldToAttachmentType[fieldName]
-      if (attachmentType) {
-        const doc = documentsByType[attachmentType]
-        if (doc?.id) {
-          documentId = doc.id
-        } else {
-          try {
-            const res = await fetch(`/api/customer-documents/find?doc_id=${encodeURIComponent(customer.doc_id)}&attachment_type=${encodeURIComponent(attachmentType)}`)
-            if (res.ok) {
-              const json = await res.json()
-              documentId = json?.id
-            }
-          } catch (e) {
-            console.error('Failed to resolve document by doc_id and attachment_type', e)
-          }
-        }
+  const startDrawing = (e) => {
+    drawingRef.current = true
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx) return
+    const { offsetX, offsetY } = getOffset(e)
+    ctx.beginPath()
+    ctx.moveTo(offsetX, offsetY)
+  }
+
+  const draw = (e) => {
+    if (!drawingRef.current) return
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx) return
+    const { offsetX, offsetY } = getOffset(e)
+    ctx.lineTo(offsetX, offsetY)
+    ctx.stroke()
+    // Mark that we have drawn something
+    setSignatureData('pending')
+  }
+
+  const stopDrawing = () => {
+    if (!drawingRef.current) return
+    drawingRef.current = false
+    if (canvasRef.current) {
+      const dataUrl = canvasRef.current.toDataURL()
+      // Avoid treating blank canvas as signature
+      if (!isCanvasBlank(canvasRef.current)) {
+        setSignatureData(dataUrl)
+        setSignatureError(null) // Clear error when signature is added
+      } else {
+        setSignatureData(null)
       }
     }
+  }
+
+  const clearSignature = () => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    setSignatureData(null)
+    setSignatureError(null) // Clear error when signature is cleared
+  }
+
+  const getOffset = (e) => {
+    if ('touches' in e && e.touches.length > 0) {
+      const rect = e.target.getBoundingClientRect()
+      const touch = e.touches[0]
+      return { offsetX: touch.clientX - rect.left, offsetY: touch.clientY - rect.top }
+    }
+    return { offsetX: e.nativeEvent.offsetX, offsetY: e.nativeEvent.offsetY }
+  }
+
+  const isCanvasBlank = (canvas) => {
+    const ctx = canvas.getContext('2d')
+    const pixelBuffer = new Uint32Array(
+      ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer
+    )
+    return !pixelBuffer.some(color => color !== 0)
+  }
+
+  if (!orderSlip) {
+    return (
+      <Layout auth={auth}>
+        <div className="flex items-center justify-center min-h-screen">
+          <p className={`text-lg ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>
+            Order slip not found
+          </p>
+        </div>
+      </Layout>
+    )
+  }
+
+  const statusDisplay = getStatusDisplay(orderSlip)
+  const statusStyling = getStatusStyling(statusDisplay)
+  const articles = orderSlip.articles || orderSlip.items || []
+  const canAct = !['APPROVED', 'REJECTED', 'CANCELLED'].includes(statusDisplay?.toUpperCase() || '')
   
-    if (documentId) {
-      const viewUrl = `/api/customer-documents/${documentId}/view`
-      window.open(viewUrl, '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes')
+  // Helper function to get full name (firstname + lastname)
+  const getFullName = (user) => {
+    if (!user) return null
+    if (user.user_firstname && user.user_lastname) {
+      return `${user.user_firstname} ${user.user_lastname}`.trim()
+    }
+    return null
+  }
+  
+  // Get requestor full name
+  const requestorFullName = orderSlip.preparedByName || 
+    (orderSlip.created_by_user ? getFullName(orderSlip.created_by_user) : null) ||
+    orderSlip.preparedBy || 
+    '—'
+  
+  // Get approver full name (if available)
+  const approverFullName = orderSlip.approvedByName || 
+    (orderSlip.approved_by_user ? getFullName(orderSlip.approved_by_user) : null) ||
+    '—'
+  // Support multiple possible signature/approvedDate shapes from backend
+  const signatureUrlRaw = orderSlip.signature || orderSlip.signature_url || orderSlip.signatureUrl || null
+  // Convert signature path to full URL if it's a relative path
+  let signatureUrl = null
+  if (signatureUrlRaw) {
+    if (signatureUrlRaw.startsWith('http://') || signatureUrlRaw.startsWith('https://')) {
+      signatureUrl = signatureUrlRaw
+    } else if (signatureUrlRaw.startsWith('/')) {
+      signatureUrl = signatureUrlRaw
     } else {
-      console.error('No document ID available for viewing')
+      // If it's a relative path without leading slash, add /storage/
+      signatureUrl = `/storage/${signatureUrlRaw}`
     }
-  }, [customer?.doc_id, documentsByType])
-  
-  const handleDownloadFile = useCallback(async (fileValue, fieldName) => {
-    let documentId = (typeof fileValue === 'number') ? fileValue : (fileValue && fileValue.id)
-  
-    if (!documentId && fieldName && customer?.doc_id) {
-      const attachmentType = fieldToAttachmentType[fieldName]
-      if (attachmentType) {
-        const doc = documentsByType[attachmentType]
-        documentId = doc?.id || null
-      }
+  }
+  const approvedDate =
+    orderSlip.approved_date ||
+    orderSlip.approvedDate ||
+    orderSlip.approved_at ||
+    orderSlip.dateApproved ||
+    null
+  const isApprovedById = String(orderSlip.status_id) === '3'
+  // Try multiple signature path formats
+  const docNum = orderSlip.doc_num || orderSlip.seriesNumber || null
+  const derivedSignaturePaths = docNum ? [
+    `/storage/order-slip-signatures/${encodeURIComponent(docNum)}.png`,
+    `/storage/order-slip-signatures/${docNum.replace(/:/g, '%3A')}.png`,
+    `/storage/order-slip-signatures/${docNum}.png`
+  ] : []
+  const signatureImage = signatureUrl || derivedSignaturePaths[0] || null
+  const approvedDateDisplay = approvedDate ? formatDateSafe(approvedDate) : '—'
+
+  // Build the minimal payload required by the API (branch, vendorCode, articles, etc.)
+  const buildPayload = (statusId) => {
+    const sourceArticles = Array.isArray(orderSlip.items)
+      ? orderSlip.items
+      : Array.isArray(orderSlip.articles)
+        ? orderSlip.articles
+        : []
+
+    const normalizedArticles = sourceArticles.map(item => ({
+      articleNo: item.articleNo || item.article_num || '',
+      articleDescription: item.articleDescription || item.article_description || '',
+      endingInvtyQty: item.endingInvtyQty ?? item.ending_inv_qty ?? null,
+      endingInvtyUom: item.endingInvtyUom || item.ending_inv_uom || '',
+      salesOrderQty: item.salesOrderQty ?? item.sales_order_qty ?? null,
+      salesOrderUom: item.salesOrderUom || item.sales_order_uom || ''
+    }))
+
+    return {
+      branch: orderSlip.branch || '',
+      seriesNumber: orderSlip.seriesNumber || orderSlip.doc_num || '',
+      vendorCode: orderSlip.vendorCode || orderSlip.vendor_code || '',
+      vendorName: orderSlip.vendorName || orderSlip.vendor_name || '',
+      datePrepared: orderSlip.datePrepared || orderSlip.date_created || '',
+      articles: normalizedArticles,
+      status_id: statusId,
+      signature: statusId === 3 ? signatureData : null,
+      approvedDate: statusId === 3 ? new Date().toISOString() : null,
     }
-  
-    if (documentId) {
-      const downloadUrl = `/api/customer-documents/${documentId}/download`
-      window.open(downloadUrl, '_blank')
-    } else {
-      console.error('No document ID available for download')
+  }
+
+  const handleApprove = async () => {
+    if (isProcessing || !orderSlip?.id) return
+    if (!signatureData) {
+      setSignatureError('Please add your signature before approving.')
+      return
     }
-  }, [customer?.doc_id, documentsByType])
-  
-    // Memoize the InfoField props to prevent unnecessary re-renders
-    const infoFieldProps = useMemo(() => ({
-      isEditing,
-      editedData,
-      setEditedData,
-      theme,
-      getTimeInputValue,
-      getFileDisplayName,
-      getDateInputValue,
-      formatValue,
-      handleViewFile,
-      handleDownloadFile,
-      getDocumentForField,
-      getAllDocumentsForField,
-      getStoredFileName
-    }), [
-      isEditing,
-      editedData,
-      setEditedData,
-      theme,
-      getTimeInputValue,
-      getFileDisplayName,
-      getDateInputValue,
-      formatValue,
-      handleViewFile,
-      handleDownloadFile,
-      getDocumentForField,
-      getAllDocumentsForField,
-      getStoredFileName
-    ])
-  
-  // Add this helper function near the top of the component (after the formatValue function)
-  const getStatusStyling = (status) => {
-    const statusConfig = {
-      'NEW': {
-        bg: 'bg-blue-100',
-        text: 'text-blue-800',
-        border: 'border-blue-200',
-        dot: 'bg-blue-500'
-      },
-      'ONGOING': {
-        bg: 'bg-yellow-100',
-        text: 'text-yellow-800',
-        border: 'border-yellow-200',
-        dot: 'bg-yellow-500'
-      },
-      'APPROVED': {
-        bg: 'bg-emerald-100',
-        text: 'text-emerald-800',
-        border: 'border-emerald-200',
-        dot: 'bg-emerald-500'
-      },
-      'REJECTED': {
-        bg: 'bg-red-100',
-        text: 'text-red-800',
-        border: 'border-red-200',
-        dot: 'bg-red-500'
-      },
-      'CANCELLED': {
-        bg: 'bg-gray-100',
-        text: 'text-gray-800',
-        border: 'border-gray-200',
-        dot: 'bg-gray-500'
-      }
-    };
     
-    return statusConfig[status] || statusConfig['NEW'];
-  };
-  
+    try {
+      // status_id: 3 -> APPROVED
+      const payload = buildPayload(3)
+      if (!payload.branch || !payload.vendorCode || !payload.articles?.length) {
+        alert('Missing required data (branch, vendor code, or articles).')
+        return
+      }
+
+      setIsProcessing(true)
+      setSignatureError(null) // Clear any previous errors
+      const response = await fetch(`/api/order-slips/${orderSlip.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': csrfToken || '',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload), // APPROVED status with required fields
+      })
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => '')
+        throw new Error(errorText || 'Failed to approve order slip.')
+      }
+
+      // Show success message before reloading
+      setShowSuccessMessage(true)
+      setShowApproveConfirm(false)
+      setTimeout(() => {
+        window.location.reload()
+      }, 1500) // Reload after showing success message
+    } catch (error) {
+      console.error('Order slip approval failed:', error)
+      setSignatureError(error?.message || 'Failed to approve order slip. Please try again.')
+      setIsProcessing(false)
+    }
+  }
+
+  const handleReject = async () => {
+    if (isProcessing || !orderSlip?.id) return
+    
+    try {
+      // status_id: 4 -> REJECTED
+      const payload = buildPayload(4)
+      if (!payload.branch || !payload.vendorCode || !payload.articles?.length) {
+        alert('Missing required data (branch, vendor code, or articles).')
+        return
+      }
+
+      setIsProcessing(true)
+      const response = await fetch(`/api/order-slips/${orderSlip.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': csrfToken || '',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload), // REJECTED status with required fields
+      })
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => '')
+        throw new Error(errorText || 'Failed to reject order slip.')
+      }
+
+      window.location.reload()
+    } catch (error) {
+      console.error('Order slip rejection failed:', error)
+      alert(error?.message || 'Failed to reject order slip. Please try again.')
+    } finally {
+      setIsProcessing(false)
+      setShowRejectConfirm(false)
+    }
+  }
+
+  const handlePrint = () => {
+    window.print()
+  }
+
   return (
-    <TooltipProvider>
-      <div className={`min-h-screen transition-colors duration-200 ${
-        theme === 'dark' ? 'bg-slate-900' : 'bg-slate-50'
-      }`}>
-        <div className="container mx-auto px-2 sm:px-4 lg:px-6 py-4 sm:py-6 lg:py-8 max-w-full">
-          {/* Page Header */}
-          <div className={`mb-4 sm:mb-6 lg:mb-8 p-4 sm:p-6 rounded-lg transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
-          }`}>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 mb-4">
-              <Link 
-                href="/approver"
-                className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 hover:border-slate-400 w-fit"
+    <Layout auth={auth}>
+      <div className="space-y-8">
+        {/* Header Section */}
+        <div className={`rounded-2xl p-4 sm:p-6 lg:p-8 text-white shadow-lg transition-colors duration-200 ${
+          theme === 'dark' ? 'bg-slate-800' : 'bg-slate-600'
+        }`}>
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <Button
+                variant="ghost"
+                onClick={() => router.visit('/order-slips/approval')}
+                className={`inline-flex items-center gap-2 transition-colors duration-200 ${
+                  theme === 'dark' 
+                    ? 'text-slate-200 hover:text-white hover:bg-slate-700/50' 
+                    : 'text-white hover:bg-white/20'
+                }`}
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">Back to Approval List</span>
-                <span className="sm:hidden">Back</span>
-              </Link>
-              
-              {/* Edit Controls */}
-              {/* <div className="flex items-center gap-2 ml-auto">
-                {!isEditing ? (
-                  <Button
-                    onClick={handleEdit}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-blue-600 hover:bg-blue-700 text-white border-blue-600 hover:border-blue-700"
-                  >
-                    <Edit className="h-4 w-4" />
-                    Edit
-                  </Button>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      onClick={handleSave}
-                      className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-green-600 hover:bg-green-700 text-white border-green-600 hover:border-green-700"
-                    >
-                      <Save className="h-4 w-4" />
-                      Save
-                    </Button>
-                    <Button
-                      onClick={handleCancel}
-                      variant="outline"
-                      className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 hover:border-slate-400"
-                    >
-                      <X className="h-4 w-4" />
-                      Cancel
-                    </Button>
-                  </div>
-                )}
-              </div> */}
-            </div>
-            
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-              
-              <div className="flex items-center gap-2">
-                <span className={`text-xs font-medium px-2 py-1 rounded ${
-                  theme === 'dark' ? 'bg-slate-700 text-slate-300' : 'bg-slate-200 text-slate-700'
-                }`}>
-                  Customer ID: {customer.doc_id}
-                </span>
-                {formatValue(customer.status_id, 'status')}
+                <span>Back</span>
+              </Button>
+              <div>
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">
+                  Order Slip Approval 
+                </h1>
               </div>
             </div>
-          </div>
-  
-          {/* Content */}
-          <div className={`p-4 sm:p-6 rounded-lg transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
-          }`}>
-            <div className="space-y-8">
-              
-              {/* Step 1: GENERAL INFORMATION */}
-              <div className="space-y-6">
-                <h3 className={`text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
-                }`}>
-                  GENERAL INFORMATION
-                </h3>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Company" value={customer.company} type="select" required fieldName="company" {...infoFieldProps} />
-                  <InfoField label="Invoice Name" value={customer.invoice_name} required fieldName="invoice_name" {...infoFieldProps} />
-                  <InfoField label="BP Code" value={customer.bp_code} fieldName="bp_code" {...infoFieldProps} />
-                  <InfoField label="Business Style" value={customer.business_style} required fieldName="business_style" {...infoFieldProps} />
-                  <InfoField label="Tax Identification Number (TIN)" value={customer.tin} type="tin" required fieldName="tin" {...infoFieldProps} />
-                </div>
-  
-                <div className="flex flex-col sm:flex-row sm:items-end gap-16">
-                  <InfoField label="Opening Hours" value={customer.opening_hours} type="time" required fieldName="opening_hours" {...infoFieldProps} />
-                  <InfoField label="Delivery Day" value={customer.delivery_day} type="date" required fieldName="delivery_day" {...infoFieldProps} />
-                </div>
-  
-                {/* Purchasing Department */}
-                <h4 className={`text-base font-semibold border-b pb-2 transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
-                }`}>
-                  Purchasing Department
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Contact Person" value={customer.contact_person_pd} required fieldName="contact_person_pd" {...infoFieldProps} />
-                  <InfoField label="Mobile Number" value={customer.mobile_number_pd} required fieldName="mobile_number_pd" {...infoFieldProps} />
-                  <InfoField label="Email Address" value={customer.email_address_pd} required fieldName="email_address_pd" {...infoFieldProps} />
-                </div>
-  
-                {/* Accounting Department */}
-                <h4 className={`text-base font-semibold border-b pb-2 transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
-                }`}>
-                  Accounting Department
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Contact Person" value={customer.contact_person_ad} required fieldName="contact_person_ad" {...infoFieldProps} />
-                  <InfoField label="Mobile Number" value={customer.mobile_number_ad} required fieldName="mobile_number_ad" {...infoFieldProps} />
-                  <InfoField label="Email Address" value={customer.email_address_ad} required fieldName="email_address_ad" {...infoFieldProps} />
-                </div>
-  
-                {/* Shipping Address */}
-                <div className={`grid grid-cols-1 lg:grid-cols-12 gap-4 rounded-lg border shadow-sm p-4 sm:p-5 ${
-                  theme === 'dark' ? 'bg-slate-800/60 border-slate-700' : 'bg-white border-slate-200'
-                }`}>
-                  <div className="lg:col-span-12 flex justify-between items-center mb-2">
-                    <h4 className={`text-lg font-semibold ${theme === 'dark' ? 'text-slate-100' : 'text-slate-900'}`}>
-                      Shipping Address
-                    </h4>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => setShowOptionalAddress(v => !v)}
-                          className={`inline-flex items-center px-3 py-2 rounded border text-sm font-medium transition-colors duration-200 ${
-                            theme === 'dark'
-                              ? 'bg-slate-700 border-slate-600 text-slate-100 hover:bg-slate-600'
-                              : 'bg-white border-slate-300 text-slate-900 hover:bg-slate-50'
-                          }`}
-                        >
-                          {showOptionalAddress ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>{showOptionalAddress ? 'Hide Fields' : 'More Fields'}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-  
-                  <div className="lg:col-span-8">
-                    <InfoField label="Street" value={customer.street_shipping_address} required fieldName="street_shipping_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-4">
-                    <InfoField label="House Number" value={customer.house_number_shipping_address} required fieldName="house_number_shipping_address" {...infoFieldProps} />
-                  </div>
-  
-                  {showOptionalAddress && (
-                    <>
-                      <div className="lg:col-span-6">
-                        <InfoField label="Street 2" value={customer.street2_shipping_address} fieldName="street2_shipping_address" {...infoFieldProps} />
-                      </div>
-                      <div className="lg:col-span-6">
-                        <InfoField label="District" value={customer.district_shipping_address} fieldName="district_shipping_address" {...infoFieldProps} />
-                      </div>
-                    </>
-                  )}
-  
-                  <div className="lg:col-span-3">
-                    <InfoField label="Postal Code" value={customer.postal_code_shipping_address} required fieldName="postal_code_shipping_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-3">
-                    <InfoField label="City" value={customer.city_shipping_address} required fieldName="city_shipping_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-3">
-                    <InfoField label="Country" value={customer.country_shipping_address} required fieldName="country_shipping_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-3">
-                    <InfoField label="Region" value={customer.region_shipping_address} required fieldName="region_shipping_address" {...infoFieldProps} />
-                  </div>
-                </div>
-  
-                {/* Billing Address */}
-                <div className={`grid grid-cols-1 lg:grid-cols-12 gap-4 rounded-lg border shadow-sm p-4 sm:p-5 ${
-                  theme === 'dark' ? 'bg-slate-800/60 border-slate-700' : 'bg-white border-slate-200'
-                }`}>
-                  <div className="lg:col-span-12 flex justify-between items-center mb-2">
-                    <h4 className={`text-lg font-semibold ${theme === 'dark' ? 'text-slate-100' : 'text-slate-900'}`}>
-                      Billing Address
-                    </h4>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => setShowOptionalBillingAddress(v => !v)}
-                          className={`inline-flex items-center px-3 py-2 rounded border text-sm font-medium transition-colors duration-200 ${
-                            theme === 'dark'
-                              ? 'bg-slate-700 border-slate-600 text-slate-100 hover:bg-slate-600'
-                              : 'bg-white border-slate-300 text-slate-900 hover:bg-slate-50'
-                          }`}
-                        >
-                          {showOptionalBillingAddress ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>{showOptionalBillingAddress ? 'Hide Fields' : 'More Fields'}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-  
-                  <div className="lg:col-span-8">
-                    <InfoField label="Street" value={customer.street_billing_address} required fieldName="street_billing_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-4">
-                    <InfoField label="House Number" value={customer.house_number_billing_address} required fieldName="house_number_billing_address" {...infoFieldProps} />
-                  </div>
-  
-                  {showOptionalBillingAddress && (
-                    <>
-                      <div className="lg:col-span-6">
-                        <InfoField label="Street 2" value={customer.street2_billing_address} fieldName="street2_billing_address" {...infoFieldProps} />
-                      </div>
-                      <div className="lg:col-span-6">
-                        <InfoField label="District" value={customer.district_billing_address} fieldName="district_billing_address" {...infoFieldProps} />
-                      </div>
-                    </>
-                  )}
-  
-                  <div className="lg:col-span-3">
-                    <InfoField label="Postal Code" value={customer.postal_code_billing_address} required fieldName="postal_code_billing_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-3">
-                    <InfoField label="City" value={customer.city_billing_address} required fieldName="city_billing_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-3">
-                    <InfoField label="Country" value={customer.country_billing_address} required fieldName="country_billing_address" {...infoFieldProps} />
-                  </div>
-                  <div className="lg:col-span-3">
-                    <InfoField label="Region" value={customer.region_billing_address} required fieldName="region_billing_address" {...infoFieldProps} />
-                  </div>
-                </div>
-              </div>
-  
-              {/* Step 2: SALES INFORMATION */}
-              <div className="space-y-6">
-                <h3 className={`text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
-                }`}>
-                  SALES INFORMATION
-                </h3>
-  
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Division" value={customer.division} type="select" required fieldName="division" {...infoFieldProps} />
-                  <InfoField label="Distribution Channel" value={customer.distribution_channel} type="select" required fieldName="distribution_channel" {...infoFieldProps} />
-                  <InfoField label="Customer Group" value={customer.customer_group} type="select" required fieldName="customer_group" {...infoFieldProps} />
-                  <InfoField label="Sales Office" value={customer.sales_office} type="select" required fieldName="sales_office" {...infoFieldProps} />
-                </div>
-  
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Sales Group" value={customer.sales_group} type="select" required fieldName="sales_group" {...infoFieldProps} />
-                  <InfoField label="Sales Agent" value={customer.sales_agent} type="select" required fieldName="sales_agent" {...infoFieldProps} />
-                  <InfoField label="Price Group" value={customer.price_group} type="select" required fieldName="price_group" {...infoFieldProps} />
-                </div>
-  
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="With Trade Discount?" value={customer.trade_discount} type="boolean" fieldName="trade_discount" {...infoFieldProps} />
-                  {customer.trade_discount && (
-                    <>
-                      <InfoField key="discount" label="Discount" value={customer.discount} fieldName="discount" {...infoFieldProps} />
-                      <InfoField key="signed_trade_discount_agreement_doc_id" label="Signed Trade Discount Agreement" value={customer.signed_trade_discount_agreement_doc_id} type="file" fieldName="signed_trade_discount_agreement_doc_id" {...infoFieldProps} />
-                    </>
-                  )}
-                </div>
-  
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="With Trade Asset Request?" value={customer.trade_asset_request} type="boolean" fieldName="trade_asset_request" {...infoFieldProps} />
-                  {!customer.trade_asset_request && (
-                    <InfoField key="trade_asset_agreement_doc_id" label="Trade Asset Agreement" value={customer.trade_asset_agreement_doc_id} type="file" fieldName="trade_asset_agreement_doc_id" {...infoFieldProps} />
-                  )}
-                </div>
-              </div>
-  
-              {/* Step 3: BILLING INFORMATION */}
-              <div className="space-y-6">
-                <h3 className={`text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
-                }`}>
-                  BILLING INFORMATION
-                </h3>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Customer Type" value={customer.customer_type} type="select" required fieldName="customer_type" {...infoFieldProps} />
-                  <InfoField label="Mode of Payment" value={customer.mode_of_payment} type="select" required fieldName="mode_of_payment" {...infoFieldProps} />
-                  <InfoField label="Payment Terms" value={customer.requested_payment_terms} type="select" required fieldName="requested_payment_terms" {...infoFieldProps} />
-                </div>
-  
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Requested Credit Line" value={customer.requested_credit_line} fieldName="requested_credit_line" {...infoFieldProps} />
-                  <InfoField label="Credit Line" value={customer.credit_line} fieldName="credit_line" {...infoFieldProps} />
-                  <InfoField label="Other Payment Terms" value={customer.other_payment_terms} fieldName="other_payment_terms" {...infoFieldProps} />
-                </div>
-              </div>
-  
-              {/* Step 4: DOCUMENTARY REQUIREMENTS */}
-              <div className="space-y-6">
-                <h3 className={`text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
-                }`}>
-                  DOCUMENTARY REQUIREMENTS
-                </h3>
-                <p className={`text-sm ${
-                  theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
-                }`}>
-                  File number limit: 5 | Single file size limit: 100MB | 
-                  Allowed file types: Word, Excel, PPT, PDF, Image, Video, Audio
-                </p>
-  
-                <div className="space-y-4">
-                  <InfoField 
-                    label="Certificate of Registration (BIR Form 2303) or Tax Identification Number ID" 
-                    value={customer.certificate_of_registration_bir_form_2303_or_tin_id_doc_id} 
-                    type="file" 
-                    fieldName="certificate_of_registration_bir_form_2303_or_tin_id_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="Certificate of Registration (BIR Form 2303)" 
-                    value={customer.certificate_of_registration_bir_form_2303_doc_id} 
-                    type="file" 
-                    fieldName="certificate_of_registration_bir_form_2303_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="2 Valid IDs" 
-                    value={customer.two_valid_ids_doc_id} 
-                    type="file" 
-                    fieldName="two_valid_ids_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="Proof of Location of Business Office and Delivery" 
-                    value={customer.proof_of_location_of_business_office_and_delivery_doc_id} 
-                    type="file" 
-                    fieldName="proof_of_location_of_business_office_and_delivery_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="Signed PAW" 
-                    value={customer.signed_paw_doc_id} 
-                    type="file" 
-                    fieldName="signed_paw_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="Written Endorsement" 
-                    value={customer.written_endorsement_doc_id} 
-                    type="file" 
-                    fieldName="written_endorsement_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="Article of Partnership or Incorporation" 
-                    value={customer.articles_of_partnership_or_incorporation_doc_id} 
-                    type="file" 
-                    fieldName="articles_of_partnership_or_incorporation_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="Business Permit" 
-                    value={customer.business_permit_doc_id} 
-                    type="file" 
-                    fieldName="business_permit_doc_id"
-                    {...infoFieldProps}
-                  />
-                  <InfoField 
-                    label="Customer Credit Recommendation Form" 
-                    value={customer.customer_credit_recommendation_form_doc_id} 
-                    type="file" 
-                    fieldName="customer_credit_recommendation_form_doc_id"
-                    {...infoFieldProps}
-                  />
-                </div>
-              </div>
-  
-              {/* Additional Information */}
-              <div className="space-y-6">
-                <h3 className={`text-lg font-semibold border-b pb-2 transition-colors duration-200 ${
-                  theme === 'dark' ? 'text-slate-200 border-slate-600' : 'text-slate-800 border-slate-300'
-                }`}>
-                  ADDITIONAL INFORMATION
-                </h3>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <InfoField label="Date Created" value={customer.created_at} type="date" fieldName="created_at" {...infoFieldProps} />
-                  <InfoField label="Last Updated" value={customer.updated_at} type="date" fieldName="updated_at" {...infoFieldProps} />
-                  <InfoField label="Created By" value={customer.created_by} fieldName="created_by" {...infoFieldProps} />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Transaction History Section */}
-          <div className={`mt-6 rounded-lg transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
-          }`}>
-            <div className={`p-4 sm:p-6 border-b ${
-              theme === 'dark' ? 'border-slate-700' : 'border-slate-200'
-            }`}>
-              <div className="flex items-center justify-between">
-                <h3 className={`text-lg font-semibold flex items-center gap-2 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                }`}>
-                  <History className="h-5 w-5" />
-                  Transaction History
-                </h3>
-                <button
-                  onClick={() => setTransactionHistoryCollapsed(!transactionHistoryCollapsed)}
-                  className={`p-2 rounded transition-colors duration-200 ${
-                    theme === 'dark' 
-                      ? 'hover:bg-slate-700 text-slate-300' 
-                      : 'hover:bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {transactionHistoryCollapsed ? (
-                    <ChevronDown className="h-4 w-4" />
-                  ) : (
-                    <ChevronUp className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {!transactionHistoryCollapsed && (
-              <div className="p-4 sm:p-6">
-                {transactionHistory.length === 0 ? (
-                  <div className={`p-4 rounded-lg ${
-                    theme === 'dark' 
-                      ? 'bg-blue-900/20 border border-blue-800 text-blue-300' 
-                      : 'bg-blue-50 border border-blue-200 text-blue-800'
-                  }`}>
-                    No transaction history recorded.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto" style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                    <table className={`w-full border-collapse ${
-                      theme === 'dark' ? 'text-slate-200' : 'text-slate-900'
-                    }`}>
-                      <thead>
-                        <tr className={`${
-                          theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'
-                        } text-white`}>
-                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Step</th>
-                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Approver</th>
-                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Status</th>
-                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Date & Time</th>
-                          <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Remarks</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(() => {
-                          // Process transaction history to compact sequence 3 entries
-                          const sequenceNames = {
-                            1: 'Request Submission',
-                            2: 'Cost Center Approval',
-                            3: 'Accounting Review',
-                            4: 'Accounting Approval',
-                            5: 'Controller Review',
-                            6: 'Cashier Processing'
-                          }
-
-                          // Compact Accounting Review (sequence 3) to only one line per key status
-                          const lastIdxPerCat = {}
-                          for (let i = 0; i < transactionHistory.length; i++) {
-                            const row = transactionHistory[i]
-                            const seqTmp = parseInt(row.sequence || 0)
-                            if (seqTmp === 3) {
-                              const stText = String(row.new_status || '').trim().toUpperCase()
-                              let cat = null
-                              if (stText === 'DONE' || stText.includes('APPROVED')) {
-                                cat = 'APPROVED'
-                              } else if (stText.includes('WAITING FOR APPROVAL') || stText.includes('SUBMITTED') || stText.includes('SUBMIT')) {
-                                cat = 'WAITING_APPROVAL'
-                              } else if (stText.includes('RETURN TO REQUESTOR')) {
-                                cat = 'RETURN_REQUESTOR'
-                              } else if (stText.includes('RETURN TO APPROVER')) {
-                                cat = 'RETURN_APPROVER'
-                              } else if (stText.includes('DECLINED') || stText.includes('REJECTED')) {
-                                cat = 'DECLINED'
-                              }
-                              if (cat !== null) {
-                                lastIdxPerCat[cat] = i
-                              }
-                            }
-                          }
-
-                          const displayHistory = []
-                          for (let i = 0; i < transactionHistory.length; i++) {
-                            const row = transactionHistory[i]
-                            const seqTmp = parseInt(row.sequence || 0)
-                            if (seqTmp === 3) {
-                              const stText = String(row.new_status || '').trim().toUpperCase()
-                              let cat = null
-                              if (stText === 'DONE' || stText.includes('APPROVED')) {
-                                cat = 'APPROVED'
-                              } else if (stText.includes('WAITING FOR APPROVAL') || stText.includes('SUBMITTED') || stText.includes('SUBMIT')) {
-                                cat = 'WAITING_APPROVAL'
-                              } else if (stText.includes('RETURN TO REQUESTOR')) {
-                                cat = 'RETURN_REQUESTOR'
-                              } else if (stText.includes('RETURN TO APPROVER')) {
-                                cat = 'RETURN_APPROVER'
-                              } else if (stText.includes('DECLINED') || stText.includes('REJECTED')) {
-                                cat = 'DECLINED'
-                              }
-                              if (cat !== null) {
-                                if (lastIdxPerCat[cat] === i) {
-                                  displayHistory.push(row)
-                                }
-                              } else {
-                                displayHistory.push(row)
-                              }
-                            } else {
-                              displayHistory.push(row)
-                            }
-                          }
-
-                          let currentSequence = null
-                          return displayHistory.map((txn, idx) => {
-                            const sequence = parseInt(txn.sequence || 0)
-                            const status = txn.new_status || ''
-                            const actor = txn.actor_display_name || txn.actor_id || 'Unknown'
-                            const remarks = txn.remarks || ''
-                            const createdAt = txn.created_at || ''
-
-                            const showStepName = (currentSequence !== sequence)
-                            currentSequence = sequence
-
-                            // Determine status class
-                            let statusClass = theme === 'dark' 
-                              ? 'bg-slate-700 text-slate-300' 
-                              : 'bg-gray-100 text-gray-800'
-                            let statusText = String(status).trim()
-                            const statusUpperTx = statusText.toUpperCase()
-                            if (statusUpperTx.includes('APPROVED') || statusUpperTx === 'DONE') {
-                              statusClass = theme === 'dark'
-                                ? 'bg-green-900/30 text-green-300 border border-green-700'
-                                : 'bg-green-100 text-green-800'
-                            } else if (statusUpperTx.includes('SUBMITTED') || statusUpperTx.includes('SUBMIT')) {
-                              statusClass = theme === 'dark'
-                                ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
-                                : 'bg-blue-100 text-blue-800'
-                            } else if (statusUpperTx.includes('DECLINED') || statusUpperTx.includes('REJECTED')) {
-                              statusClass = theme === 'dark'
-                                ? 'bg-red-900/30 text-red-300 border border-red-700'
-                                : 'bg-red-100 text-red-800'
-                            } else if (statusUpperTx.includes('RETURN')) {
-                              statusClass = theme === 'dark'
-                                ? 'bg-yellow-900/30 text-yellow-300 border border-yellow-700'
-                                : 'bg-yellow-100 text-yellow-800'
-                            } else if (statusUpperTx.includes('WAITING FOR APPROVAL')) {
-                              statusClass = theme === 'dark'
-                                ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
-                                : 'bg-blue-100 text-blue-800'
-                            } else if (statusUpperTx.includes('SKIPPED')) {
-                              statusClass = theme === 'dark'
-                                ? 'bg-slate-700 text-slate-400'
-                                : 'bg-gray-100 text-gray-800'
-                            }
-
-                            // Format remarks
-                            let remarksDisplay = String(remarks).trim()
-                            if (!remarksDisplay) {
-                              const eventName = txn.event ? String(txn.event).trim().toUpperCase() : ''
-                              if (statusUpperTx.includes('WAITING FOR APPROVAL')) {
-                                remarksDisplay = 'Waiting for approval'
-                              } else if (statusUpperTx.includes('SUBMITTED') || statusUpperTx.includes('SUBMIT')) {
-                                remarksDisplay = 'Submitted'
-                              } else if (statusUpperTx.includes('APPROVED') || statusUpperTx === 'DONE') {
-                                remarksDisplay = 'Approved'
-                              } else if (statusUpperTx.includes('RETURN TO APPROVER')) {
-                                remarksDisplay = 'Returned to previous approver'
-                              } else if (statusUpperTx.includes('RETURN TO REQUESTOR')) {
-                                remarksDisplay = 'Returned to requestor'
-                              } else if (statusUpperTx.includes('DECLINED') || statusUpperTx.includes('REJECTED')) {
-                                remarksDisplay = 'Declined'
-                              } else if (statusUpperTx.includes('CANCELLED')) {
-                                remarksDisplay = 'Cancelled'
-                              } else if (statusUpperTx.includes('SKIPPED')) {
-                                remarksDisplay = 'Skipped due to parallel approval'
-                              } else if (eventName.includes('SEQUENCE_CREATION') || eventName.includes('SEQUENCE')) {
-                                remarksDisplay = 'Sequence created automatically'
-                              } else if (eventName === 'INSERT') {
-                                remarksDisplay = 'Process created'
-                              } else if (eventName === 'UPDATE') {
-                                remarksDisplay = 'Process updated'
-                              } else {
-                                remarksDisplay = 'No remarks'
-                              }
-                            }
-
-                            // Format date
-                            let dateDisplay = 'N/A'
-                            if (createdAt) {
-                              try {
-                                const date = new Date(createdAt)
-                                if (!isNaN(date.getTime())) {
-                                  dateDisplay = date.toLocaleString('en-US', {
-                                    month: '2-digit',
-                                    day: '2-digit',
-                                    year: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                    hour12: true
-                                  })
-                                }
-                              } catch (e) {
-                                console.error('Date parsing error:', e)
-                              }
-                            }
-
-                            return (
-                              <tr 
-                                key={idx} 
-                                className={`${
-                                  theme === 'dark' 
-                                    ? 'border-b border-slate-700 hover:bg-slate-700/50' 
-                                    : 'border-b border-slate-200 hover:bg-slate-50'
-                                }`}
-                              >
-                                <td className={`px-4 py-3 border ${
-                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
-                                }`}>
-                                  {showStepName && (
-                                    <strong>{sequenceNames[sequence] || `Step ${sequence}`}</strong>
-                                  )}
-                                </td>
-                                <td className={`px-4 py-3 border ${
-                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
-                                }`}>
-                                  <strong>{actor}</strong>
-                                </td>
-                                <td className={`px-4 py-3 border ${
-                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
-                                }`}>
-                                  <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${statusClass}`}>
-                                    {statusText}
-                                  </span>
-                                </td>
-                                <td className={`px-4 py-3 border ${
-                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
-                                }`}>{dateDisplay}</td>
-                                <td className={`px-4 py-3 border ${
-                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
-                                }`}>{remarksDisplay}</td>
-                              </tr>
-                            )
-                          })
-                        })()}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Approvers (Workflow) Section */}
-          <div className={`mt-6 rounded-lg transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
-          }`}>
-            <div className={`p-4 sm:p-6 border-b ${
-              theme === 'dark' ? 'border-slate-700' : 'border-slate-200'
-            }`}>
-              <div className="flex items-center justify-between">
-                <h3 className={`text-lg font-semibold flex items-center gap-2 ${
-                  theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                }`}>
-                  <Users className="h-5 w-5" />
-                  Approvers
-                </h3>
-              </div>
-            </div>
-
-            <div className="p-4 sm:p-6">
-              {Object.keys(approverSteps).length === 0 ? (
-                <div className={`p-4 rounded-lg ${
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button
+                variant="outline"
+                onClick={handlePrint}
+                className={`gap-2 transition-colors duration-200 ${
                   theme === 'dark' 
-                    ? 'bg-blue-900/20 border border-blue-800 text-blue-300' 
-                    : 'bg-blue-50 border border-blue-200 text-blue-800'
+                    ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600' 
+                    : 'bg-slate-500 hover:bg-slate-400 text-white border-slate-400'
+                }`}
+              >
+                <Printer className="h-4 w-4" />
+                Print
+              </Button>
+              <Button
+                variant="outline"
+                className={`gap-2 transition-colors duration-200 ${
+                  theme === 'dark' 
+                    ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600' 
+                    : 'bg-slate-500 hover:bg-slate-400 text-white border-slate-400'
+                }`}
+              >
+                <Download className="h-4 w-4" />
+                Download
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* Order Information Cards */}
+        <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Series Number</p>
+                <p className="text-2xl font-bold">{orderSlip.seriesNumber || orderSlip.doc_num || '—'}</p>
+              </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Status</p>
+                <p className={`text-2xl font-bold ${
+                  statusDisplay?.toUpperCase() === 'APPROVED' ? 'text-emerald-400' :
+                  statusDisplay?.toUpperCase() === 'REJECTED' ? 'text-red-400' :
+                  statusDisplay?.toUpperCase() === 'NEW' ? 'text-blue-400' :
+                  statusDisplay?.toUpperCase() === 'PENDING' ? 'text-yellow-400' :
+                  statusDisplay?.toUpperCase() === 'CANCELLED' ? 'text-gray-400' :
+                  'text-yellow-400'
+                }`}>{statusDisplay || 'Pending'}</p>
+              </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Items</p>
+                <p className="text-3xl font-bold">{articles.length || 0}</p>
+              </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
+          }`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-slate-300 text-sm font-medium">Date Prepared</p>
+                <p className="text-lg font-bold">{formatDate(orderSlip.datePrepared || orderSlip.created_at)}</p>
+              </div>
+              <FileText className="h-8 w-8 text-slate-400" />
+            </div>
+          </div>
+        </div>
+
+        {/* Order Details */}
+        <div className={`rounded-lg border shadow-sm overflow-hidden transition-colors duration-200 ${
+          theme === 'dark' 
+            ? 'border-slate-700 bg-slate-800' 
+            : 'border-slate-200 bg-white'
+        }`}>
+          <div className={`px-4 py-2.5 border-b transition-colors duration-200 ${
+            theme === 'dark' 
+              ? 'bg-slate-700/50 border-slate-600' 
+              : 'bg-slate-50 border-slate-200'
+          }`}>
+            <h3 className={`text-base font-semibold transition-colors duration-200 ${
+              theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+            }`}>Order Slip Details</h3>
+          </div>
+          <div className="p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="flex items-center gap-2">
+                <span className={`text-xs font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                }`}>Branch:</span>
+                <span className={`text-sm font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                }`}>{orderSlip.branch || '—'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={`text-xs font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                }`}>Vendor Code:</span>
+                <span className={`text-sm font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                }`}>{orderSlip.vendorCode || '—'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={`text-xs font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                }`}>Vendor Name:</span>
+                <span className={`text-sm font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                }`}>{orderSlip.vendorName || '—'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={`text-xs font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                }`}>Prepared By:</span>
+                <span className={`text-sm font-medium transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                }`}>{orderSlip.preparedByName || '—'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Article Details Table */}
+        <div className={`rounded-2xl border shadow-lg overflow-hidden transition-colors duration-200 ${
+          theme === 'dark' 
+            ? 'border-slate-700 bg-slate-800' 
+            : 'border-slate-200 bg-white'
+        }`}>
+          <div className={`px-4 sm:px-6 py-4 border-b transition-colors duration-200 ${
+            theme === 'dark' 
+              ? 'bg-slate-700 border-slate-600' 
+              : 'bg-slate-50 border-slate-200'
+          }`}>
+            <h3 className={`text-lg font-semibold transition-colors duration-200 ${
+              theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+            }`}>Article Details</h3>
+          </div>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className={`transition-colors duration-200 ${
+                  theme === 'dark' ? 'bg-slate-700/50' : 'bg-slate-50/50'
                 }`}>
-                  No approvers assigned.
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Article No.</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Article Description</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Ending Invty Qty</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Ending Invty UOM</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Sales Order Qty</TableHead>
+                  <TableHead className={`font-semibold transition-colors duration-200 ${
+                    theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                  }`}>Sales Order UOM</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {articles && articles.length > 0 ? (
+                  articles.map((article, index) => (
+                    <TableRow key={index} className={`transition-colors ${
+                      theme === 'dark' ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50/50'
+                    }`}>
+                      <TableCell className={`transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                      }`}>
+                        {article.articleNo || article.article_num || '—'}
+                      </TableCell>
+                      <TableCell className={`transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                      }`}>
+                        {article.articleDescription || article.article_description || '—'}
+                      </TableCell>
+                      <TableCell className={`transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                      }`}>
+                        {formatNumber(article.endingInvtyQty || article.ending_inv_qty)}
+                      </TableCell>
+                      <TableCell className={`transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                      }`}>
+                        {article.endingInvtyUom || article.ending_inv_uom || '—'}
+                      </TableCell>
+                      <TableCell className={`transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                      }`}>
+                        {formatNumber(article.salesOrderQty || article.sales_order_qty)}
+                      </TableCell>
+                      <TableCell className={`transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                      }`}>
+                        {article.salesOrderUom || article.sales_order_uom || '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={6} className={`text-center py-8 transition-colors duration-200 ${
+                      theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                    }`}>
+                      No articles found
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+
+        {/* Request Details Section (for NEW status) */}
+        {statusDisplay?.toUpperCase() === 'NEW' && (
+          <div className={`rounded-lg transition-colors duration-200 p-4 sm:p-6 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <h4 className={`text-sm font-semibold mb-3 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+              Request Details
+            </h4>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-6">
+              <div className="flex items-center gap-2">
+                <p className={`text-xs font-medium ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Requested by:
+                </p>
+                <p className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-200' : 'text-slate-900'}`}>
+                  {requestorFullName}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <p className={`text-xs font-medium ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Date Filed:
+                </p>
+                <p className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-200' : 'text-slate-900'}`}>
+                  {formatDateSafe(orderSlip.datePrepared || orderSlip.created_at || orderSlip.date_created)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <p className={`text-xs font-medium ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Approver Name:
+                </p>
+                <p className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-200' : 'text-slate-900'}`}>
+                  {approverFullName}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Action Buttons Section */}
+        {canAct && (
+          <div className={`rounded-lg transition-colors duration-200 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <div className="p-4 sm:p-6">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+                <Button
+                  onClick={() => setShowApproveConfirm(true)}
+                  className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 hover:border-emerald-700 w-full sm:w-auto"
+                  disabled={isProcessing}
+                >
+                  <Check className="h-5 w-5" />
+                  Approve
+                </Button>
+                <Button
+                  onClick={() => setShowRejectConfirm(true)}
+                  className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-red-600 hover:bg-red-700 text-white border-red-600 hover:border-red-700 w-full sm:w-auto"
+                  disabled={isProcessing}
+                >
+                  <X className="h-5 w-5" />
+                  Reject
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Approval Signature & Date (placed after article details) */}
+        {(isApprovedById || statusDisplay?.toUpperCase() === 'APPROVED') && (
+          <div className={`rounded-lg transition-colors duration-200 p-4 sm:p-6 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <h4 className={`text-sm font-semibold mb-3 ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+              Approval Details
+            </h4>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className={`text-sm ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+                Date Approved: {orderSlip.approved_date ? formatDateSafe(orderSlip.approved_date) : approvedDateDisplay}
+              </div>
+              {signatureImage ? (
+                <div className="flex items-center gap-3">
+                  <span className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>Signature:</span>
+                  <img
+                    src={signatureImage}
+                    alt="Signature"
+                    className="h-16 bg-white rounded-sm p-1 border border-slate-200/70"
+                    onError={(e) => {
+                      // Try alternative paths if first attempt fails
+                      const currentSrc = e.target.src
+                      const baseUrl = window.location.origin
+                      const currentPath = currentSrc.replace(baseUrl, '')
+                      const docNum = orderSlip.doc_num || orderSlip.seriesNumber
+                      
+                      if (docNum) {
+                        // Try different encoding formats
+                        const altPaths = [
+                          `/storage/order-slip-signatures/${encodeURIComponent(docNum)}.png`,
+                          `/storage/order-slip-signatures/${docNum.replace(/:/g, '%3A')}.png`,
+                          `/storage/order-slip-signatures/${docNum}.png`
+                        ].filter(path => !currentPath.includes(path))
+                        
+                        if (altPaths.length > 0 && !e.target.dataset.triedAlt) {
+                          e.target.dataset.triedAlt = 'true'
+                          e.target.src = altPaths[0]
+                        } else {
+                          // All paths tried, hide the image
+                          e.target.style.display = 'none'
+                        }
+                      } else {
+                        e.target.style.display = 'none'
+                      }
+                    }}
+                  />
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                  {Object.keys(approverSteps)
-                    .sort((a, b) => parseInt(a) - parseInt(b))
-                    .map((seq) => {
-                      const actors = approverSteps[seq]
-                      const isParallelGroup = actors.length > 1 && actors[0]?.is_parallel
-
-                      // For parallel-one-approval steps, when any approver already acted,
-                      // only show the approver who acted (hide peers that are skipped/pending).
-                      let actorsToRender = actors
-                      if (isParallelGroup) {
-                        const note = actors[0]?.note || ''
-                        const oneApprovalOnly = note.toLowerCase().includes('one approval only') || 
-                                               note.toLowerCase().includes('one approval')
-                        if (oneApprovalOnly) {
-                          let strongActed = false
-                          const actedKeys = {}
-                          actors.forEach((a0) => {
-                            const k0 = `${seq}|${String(a0.actor_id).trim()}|${String(a0.action).trim()}`
-                            const st0 = processStatus[k0] ? String(processStatus[k0]).trim().toUpperCase() : ''
-                            if (st0 && st0 !== 'WAITING FOR APPROVAL' && st0 !== 'SUBMITTED' && st0 !== 'SUBMIT') {
-                              if (st0.includes('SKIPPED')) return
-                              if (st0.includes('APPROVED') || st0.includes('DECLINED') || st0.includes('RETURN') || st0.includes('CANCEL')) {
-                                strongActed = true
-                                actedKeys[k0] = true
-                              }
-                            }
-                          })
-                          if (strongActed) {
-                            const filtered = actors.filter((a1) => {
-                              const k1 = `${seq}|${String(a1.actor_id).trim()}|${String(a1.action).trim()}`
-                              return actedKeys[k1]
-                            })
-                            if (filtered.length > 0) {
-                              actorsToRender = filtered
-                            }
-                          }
-                        }
-                      }
-
-                      return (
-                        <div key={seq} className="text-center">
-                          {actorsToRender.map((a, actorIdx) => {
-                            const key = `${seq}|${String(a.actor_id).trim()}|${String(a.action).trim()}`
-                            const status = processStatus[key] || ''
-
-                            const actorLabel = parseInt(seq) >= 2 
-                              ? String(a.actor_id).toUpperCase() // TODO: Resolve actor fullname via API
-                              : String(a.actor_id)
-
-                            const isActiveSeq = parseInt(seq) === activeSequence
-                            const statusUpper = String(status).trim().toUpperCase()
-                            const isPending = !status || statusUpper === 'WAITING FOR APPROVAL' || 
-                                            statusUpper === 'SUBMITTED' || statusUpper === 'SUBMIT'
-
-                            // Status badge helper
-                            const getStatusBadge = (statusValue) => {
-                              const st = String(statusValue || '').trim().toUpperCase()
-                              let badgeClass = theme === 'dark'
-                                ? 'bg-slate-700 text-slate-300'
-                                : 'bg-gray-100 text-gray-800'
-                              let badgeText = statusValue || 'Pending'
-                              
-                              if (st.includes('APPROVED') || st === 'DONE') {
-                                badgeClass = theme === 'dark'
-                                  ? 'bg-green-900/30 text-green-300 border border-green-700'
-                                  : 'bg-green-100 text-green-800'
-                              } else if (st.includes('SUBMITTED') || st.includes('SUBMIT')) {
-                                badgeClass = theme === 'dark'
-                                  ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
-                                  : 'bg-blue-100 text-blue-800'
-                              } else if (st.includes('DECLINED') || st.includes('REJECTED')) {
-                                badgeClass = theme === 'dark'
-                                  ? 'bg-red-900/30 text-red-300 border border-red-700'
-                                  : 'bg-red-100 text-red-800'
-                              } else if (st.includes('RETURN')) {
-                                badgeClass = theme === 'dark'
-                                  ? 'bg-yellow-900/30 text-yellow-300 border border-yellow-700'
-                                  : 'bg-yellow-100 text-yellow-800'
-                              } else if (st.includes('WAITING FOR APPROVAL')) {
-                                badgeClass = theme === 'dark'
-                                  ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
-                                  : 'bg-blue-100 text-blue-800'
-                              } else if (st.includes('SKIPPED')) {
-                                badgeClass = theme === 'dark'
-                                  ? 'bg-slate-700 text-slate-400'
-                                  : 'bg-gray-100 text-gray-800'
-                              }
-
-                              return (
-                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${badgeClass}`}>
-                                  {badgeText}
-                                </span>
-                              )
-                            }
-
-                            return (
-                              <div key={actorIdx} className="mb-3">
-                                <div className={`text-xs h-4 overflow-hidden text-ellipsis whitespace-nowrap ${
-                                  theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
-                                }`}>
-                                  {actorLabel}
-                                </div>
-                                <div className={`border-b w-3/4 mx-auto my-1.5 ${
-                                  theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
-                                }`}></div>
-                                <div className={`text-xs ${
-                                  theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
-                                }`}>
-                                  {String(a.action).replace(/_/g, ' ')}
-                                </div>
-                                <div className="mt-1.5">
-                                  {getStatusBadge(status)}
-                                </div>
-                              </div>
-                            )
-                          })}
-                        </div>
-                      )
-                    })}
+                <div className={`text-xs ${theme === 'dark' ? 'text-slate-500' : 'text-slate-500'}`}>
+                  Signature not available
                 </div>
               )}
             </div>
           </div>
-
-          {/* Action Buttons Section */}
-          {(() => {
-            const statusName = customer?.status_relation?.status_name
-            const canAct = !['APPROVED','REJECTED','CANCELLED'].includes(statusName || '')
-            return canAct ? (
-              <div className={`mt-6 rounded-lg transition-colors duration-200 ${
-                theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
-              }`}>
-                <div className="p-4 sm:p-6">
-                  <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-                    <Button
-                      onClick={() => setShowApproveConfirm(true)}
-                      className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 hover:border-emerald-700 w-full sm:w-auto"
-                      title="Approve"
-                    >
-                      <Check className="h-5 w-5" />
-                      Approve
-                    </Button>
-                    <Button
-                      onClick={() => setShowRejectConfirm(true)}
-                      className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-red-600 hover:bg-red-700 text-white border-red-600 hover:border-red-700 w-full sm:w-auto"
-                      title="Reject"
-                    >
-                      <X className="h-5 w-5" />
-                      Reject
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : null
-          })()}
-        </div>
+        )}
       </div>
 
       {/* Approve confirmation */}
-      <Dialog open={showApproveConfirm} onOpenChange={setShowApproveConfirm}>
+      <Dialog open={showApproveConfirm} onOpenChange={(open) => {
+        setShowApproveConfirm(open)
+        if (open) {
+          setSignatureError(null) // Clear error when dialog opens
+        }
+      }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Confirm Approval</DialogTitle>
             <DialogDescription>
-              Are you sure you want to approve this customer?
+              Are you sure you want to approve this order slip?
             </DialogDescription>
           </DialogHeader>
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Sign below to confirm approval.
+          </p>
+          {signatureError && (
+            <div className={`p-3 rounded-lg border ${
+              theme === 'dark' 
+                ? 'bg-red-900/20 border-red-700 text-red-300' 
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}>
+              <p className="text-sm font-medium">{signatureError}</p>
+            </div>
+          )}
+          <div
+            className={`border rounded-lg p-3 ${theme === 'dark' ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-white'}`}
+          >
+            <canvas
+              ref={canvasRef}
+              width={480}
+              height={160}
+              className="w-full border border-dashed border-slate-300 dark:border-slate-600 rounded-md touch-none"
+              onMouseDown={startDrawing}
+              onMouseMove={draw}
+              onMouseUp={stopDrawing}
+              onMouseLeave={stopDrawing}
+              onTouchStart={startDrawing}
+              onTouchMove={draw}
+              onTouchEnd={stopDrawing}
+            />
+            <div className="mt-2 flex justify-between items-center">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Use your mouse or touch to e-sign.
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={clearSignature}
+                className="h-8"
+              >
+                Clear
+              </Button>
+            </div>
+          </div>
+        </div>
           <DialogFooter className="flex-col sm:flex-row gap-2">
             <Button
               variant="outline"
               onClick={() => setShowApproveConfirm(false)}
               className="w-full sm:w-auto"
+              disabled={isProcessing}
             >
               Cancel
             </Button>
             <Button
-              onClick={() => {
-                setShowApproveConfirm(false)
-                handleApprove()
-              }}
-              className="w-full sm:w-auto"
+              onClick={handleApprove}
+              className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white"
+              disabled={isProcessing}
             >
               <Check className="h-4 w-4 mr-2" />
-              Confirm
+              {isProcessing ? 'Processing...' : 'Confirm'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1923,7 +852,7 @@ const allFieldNames = [
           <DialogHeader>
             <DialogTitle>Confirm Rejection</DialogTitle>
             <DialogDescription>
-              Are you sure you want to reject this customer?
+              Are you sure you want to reject this order slip?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col sm:flex-row gap-2">
@@ -1931,44 +860,47 @@ const allFieldNames = [
               variant="outline"
               onClick={() => setShowRejectConfirm(false)}
               className="w-full sm:w-auto"
+              disabled={isProcessing}
             >
               Cancel
             </Button>
             <Button
-              onClick={() => {
-                setShowRejectConfirm(false)
-                handleReject()
-              }}
+              onClick={handleReject}
               className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white"
+              disabled={isProcessing}
             >
               <X className="h-4 w-4 mr-2" />
-              Confirm
+              {isProcessing ? 'Processing...' : 'Confirm'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {fileModalOpen && (
-        <Dialog open={fileModalOpen} onOpenChange={setFileModalOpen}>
-          <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <FileText className="h-5 w-5" />
-                {viewingFile?.name || 'Document Viewer'}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="flex-1 overflow-hidden">
-              {viewingFile && (
-                <iframe
-                  src={`/api/customer-documents/${viewingFile.id}/view`}
-                  className="w-full h-full border-0"
-                  title={viewingFile.name}
-                />
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
-    </TooltipProvider>
+      {/* Success message */}
+      <Dialog open={showSuccessMessage} onOpenChange={() => {}}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Check className="h-5 w-5 text-emerald-600" />
+              Approval Successful
+            </DialogTitle>
+            <DialogDescription>
+              The order slip has been successfully approved.
+            </DialogDescription>
+          </DialogHeader>
+          <div className={`p-4 rounded-lg ${
+            theme === 'dark' 
+              ? 'bg-emerald-900/20 border border-emerald-700' 
+              : 'bg-emerald-50 border border-emerald-200'
+          }`}>
+            <p className={`text-sm ${
+              theme === 'dark' ? 'text-emerald-300' : 'text-emerald-700'
+            }`}>
+              The order slip will be reloaded shortly.
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Layout>
   )
 }

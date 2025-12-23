@@ -92,6 +92,8 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
   const [distributionChannels, setDistributionChannels] = useState([])
   const [loadingDistributionChannels, setLoadingDistributionChannels] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false);
+  const [accountCreationResult, setAccountCreationResult] = useState(null);
+  const [showAccountSuccessModal, setShowAccountSuccessModal] = useState(false);
   
   const steps = [
     { id: 1, title: "General Information", description: "Basic customer details" },
@@ -118,6 +120,11 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
       contactNumber: "",
       emailAddress: "",
       businessStyle: "",
+      
+      // Bill-to-Party fields (for billtoparty type)
+      billToParty: "",
+      branchName: "",
+      bpCode: "",
       
       // ADD THESE MISSING FIELDS:
       contactPersonPd: "",
@@ -333,11 +340,32 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
   const handleSubmit = async (data) => {
     setIsSubmitting(true)
     try {
-      await saveGeneralInfo(data)
-      form.reset()
+      const result = await saveGeneralInfo(data)
       
-      // Navigate back to customers list after successful submission
-      router.visit('/customers')
+      // Check if customer account was created
+      if (result?.customer_account_id) {
+        setAccountCreationResult({
+          accountId: result.customer_account_id,
+          username: result.email_address_pd || result.email_address_ad || 'N/A',
+          temporaryPassword: result.customer_account_temporary_password,
+          skippedReason: result.customer_account_skipped_reason,
+          docId: result.doc_id,
+          customerName: result.invoice_name || result.business_style || 'N/A'
+        })
+        setShowAccountSuccessModal(true)
+      } else if (result?.customer_account_skipped_reason) {
+        // Account creation was skipped, show info
+        setAccountCreationResult({
+          skippedReason: result.customer_account_skipped_reason,
+          docId: result.doc_id,
+          customerName: result.invoice_name || result.business_style || 'N/A'
+        })
+        setShowAccountSuccessModal(true)
+      } else {
+        // No account info, just show success and navigate
+        form.reset()
+        router.visit('/customers')
+      }
     } catch (error) {
       console.error('Error creating customer:', error)
       alert(error?.message || 'Failed to create customer')
@@ -428,6 +456,29 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
     }
   }
 
+  const formatAccountingAmount = (value) => {
+    if (value === null || value === undefined || value === '') return '₱0.00'
+    const numeric = Number(String(value).replace(/[^0-9.-]/g, ''))
+    if (Number.isNaN(numeric)) return '₱0.00'
+    const absValue = Math.abs(numeric).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+    return numeric < 0 ? `(₱${absValue})` : `₱${absValue}`
+  }
+
+  const formatAccountingInput = (rawValue) => {
+    if (!rawValue) return ''
+    const hasParens = rawValue.includes('(') && rawValue.includes(')')
+    const cleaned = rawValue.replace(/[^0-9.\-]/g, '')
+    if (!cleaned) return ''
+    let numeric = Number(cleaned)
+    if (Number.isNaN(numeric)) return ''
+    if (hasParens) numeric = -Math.abs(numeric)
+    const absValue = Math.abs(numeric).toLocaleString('en-US')
+    return numeric < 0 ? `(${absValue})` : absValue
+  }
+
   const markStepCompleted = (step) => {
     if (!completedSteps.includes(step)) {
       setCompletedSteps([...completedSteps, step])
@@ -457,8 +508,13 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
   const mapFormDataToApi = (values) => {
     const toNumber = (v) => {
       if (v === undefined || v === null || v === "") return undefined
-      const digits = String(v).replace(/[^0-9.\-]/g, '')
-      return digits === '' ? undefined : Number(digits)
+      const stringValue = String(v)
+      const isAccountingNegative = stringValue.includes('(') && stringValue.includes(')')
+      const digits = stringValue.replace(/[^0-9.\-]/g, '')
+      if (digits === '') return undefined
+      const numeric = Number(digits)
+      if (Number.isNaN(numeric)) return undefined
+      return isAccountingNegative ? -Math.abs(numeric) : numeric
     }
     const toBool = (v) => (v ? 1 : 0)
   
@@ -469,6 +525,9 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
       tin: (values.taxIdentificationNumber || '').replace(/[^0-9]/g, ''),
       opening_hours: values.openingHoursAm || '',
       delivery_day: values.deliveryDay || '', // Keep as string since DB column is string(100)
+      bp_code: values.bpCode || null, // Bill-to-Party code, null for regular customers
+      bill_to_party: values.billToParty || null, // Bill-to-Party name, null for regular customers
+      branch_name: values.branchName || null, // Branch name, null for regular customers
   
       contact_person_pd: values.contactPersonPd || '',
       mobile_number_pd: (values.mobileNumberPd || '').replace(/[^0-9\-]/g, ''),
@@ -547,10 +606,14 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
       const json = await res.json()
       
       if (!res.ok) {
-        console.error('Server response:', json) // ADD THIS LINE
+        console.error('Server response:', json)
         const message = json?.message || `Failed to save customer (status ${res.status})`
-        const errors = json?.errors ? JSON.stringify(json.errors) : ''
-        throw new Error(`${message}${errors ? `: ${errors}` : ''}`)
+        const error = json?.error || json?.errors || ''
+        const errorDetails = typeof error === 'string' ? error : JSON.stringify(error)
+        const fullMessage = errorDetails 
+          ? `${message}\n\nError details: ${errorDetails}`
+          : message
+        throw new Error(fullMessage)
       }
 
       if (json?.data?.doc_id) {
@@ -578,7 +641,15 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
         <div className={`mb-4 sm:mb-6 lg:mb-8 p-4 sm:p-6 rounded-lg transition-colors duration-200 ${
           theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
         }`}>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <Building2 className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600 flex-shrink-0" />
+              <h1 className={`text-xl sm:text-2xl font-bold transition-colors duration-200 ${
+                theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+              }`}>
+                {headerTitle}
+              </h1>
+            </div>
             <Link 
               href="/customers"
               className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 hover:border-slate-400 w-fit"
@@ -588,22 +659,11 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
               <span className="sm:hidden">Back</span>
             </Link>
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-2">
-            <Building2 className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600 flex-shrink-0" />
-            <h1 className={`text-xl sm:text-2xl font-bold transition-colors duration-200 ${
-              theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
-            }`}>
-              {headerTitle}
-            </h1>
-          </div>
         </div>
 
         {/* Progress Steps */}
-        <div className={`mb-4 sm:mb-6 lg:mb-8 p-4 sm:p-6 rounded-lg transition-colors duration-200 ${
+        <div className={`mb-4 sm:mb-6 lg:mb-8 p-3 sm:p-4 rounded-lg transition-colors duration-200 ${
           theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
-        }`}>
-          <div className={`border-b pb-3 sm:pb-4 mb-4 sm:mb-6 transition-colors duration-200 ${
-            theme === 'dark' ? 'border-slate-600' : 'border-slate-200'
           }`}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-2">
               {steps.map((step, index) => (
@@ -645,7 +705,6 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
                   )}
                 </div>
               ))}
-            </div>
           </div>
         </div>
 
@@ -2509,20 +2568,22 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
                       control={form.control}
                       name="requestedCreditLineAmount"
                       rules={{ 
+                        required: "Credit Line Amount is required",
                         validate: (v) => {
-                          if (!v || v.trim() === '') return true // Allow empty values
+                          if (!v || v.trim() === '') {
+                            return "Credit Line Amount is required"
+                          }
                           const digits = String(v || '').replace(/[^0-9]/g, '')
                           return digits.length > 0 || "Please enter a valid amount"
                         }
                       }}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Credit Line Amount</FormLabel>
+                          <FormLabel>Credit Line Amount *</FormLabel>
                           <FormControl>
                             <Input
                               placeholder="Enter amount"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
+                              inputMode="decimal"
                               className={`w-64 transition-colors duration-200 ${
                                 theme === 'dark' 
                                   ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400' 
@@ -2530,8 +2591,7 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
                               }`}
                               value={field.value}
                               onChange={(e) => {
-                                const digits = e.target.value.replace(/[^0-9]/g, '')
-                                const formatted = digits ? Number(digits).toLocaleString('en-US') : ''
+                                const formatted = formatAccountingInput(e.target.value)
                                 field.onChange(formatted)
                               }}
                             />
@@ -3631,14 +3691,451 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
         </div>
         {/* Confirmation Modal */}
         <Dialog open={showConfirmModal} onOpenChange={setShowConfirmModal}>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
             <DialogHeader>
               <DialogTitle>Confirm Customer Registration</DialogTitle>
               <DialogDescription>
-                Are you sure you want to register this customer? 
+                Please review all the information before submitting
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter className="flex-col sm:flex-row gap-2">
+            
+            {/* Preview Content */}
+            <div className="overflow-y-auto flex-1 pr-2 -mr-2">
+              {(() => {
+                const formValues = form.getValues()
+                
+                // Helper function to get display name from code
+                const getDisplayName = (code, options, codeField = 'code') => {
+                  if (!code) return 'N/A'
+                  const option = options.find(opt => opt[codeField] === code || opt.code === code || opt.ref_id === code)
+                  return option ? option.name : code
+                }
+                
+                // Helper function to format address
+                const formatAddress = (street, street2, district, houseNumber, postalCode, city, country, region) => {
+                  const parts = []
+                  if (houseNumber) parts.push(houseNumber)
+                  if (street) parts.push(street)
+                  if (street2) parts.push(street2)
+                  if (district) parts.push(district)
+                  if (city) parts.push(city)
+                  if (region) parts.push(region)
+                  if (postalCode) parts.push(postalCode)
+                  if (country) parts.push(country)
+                  return parts.length > 0 ? parts.join(', ') : 'N/A'
+                }
+                
+                // Helper function to get uploaded documents count
+                const getUploadedDocsCount = (fieldName) => {
+                  const docs = formValues.uploadedDocs || []
+                  return docs.filter(d => d.field === fieldName).length
+                }
+                const getUploadedDocNames = (fieldName) => {
+                  const docs = formValues.uploadedDocs || []
+                  return docs
+                    .filter(d => d.field === fieldName)
+                    .map(d => d.original_name || d.attachment_name || 'Uploaded document')
+                }
+                const getDocStatusDisplay = (fieldName, { showCount = false } = {}) => {
+                  const names = getUploadedDocNames(fieldName)
+                  if (!names.length) {
+                    return {
+                      text: 'Not uploaded',
+                      className: 'text-slate-500 dark:text-slate-400',
+                    }
+                  }
+                  const label = showCount ? `${names.length} file(s): ` : ''
+                  return {
+                    text: `${label}${names.join(', ')}`,
+                    className: 'text-green-600 dark:text-green-400',
+                  }
+                }
+                const renderDocStatus = (fieldName, options) => {
+                  const { text, className } = getDocStatusDisplay(fieldName, options)
+                  return <span className={className}>{text}</span>
+                }
+                
+                return (
+                  <div className={`space-y-6 mt-4 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>
+                    {/* General Information */}
+                    <div className={`p-4 rounded-lg border ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <h3 className={`text-lg font-semibold mb-4 pb-2 border-b ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        General Information
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                        {isRegularCustomer && (
+                          <>
+                            <div>
+                              <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Company:</span>
+                              <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                                {getDisplayName(formValues.company, companies, 'code') || formValues.company || 'N/A'}
+                              </p>
+                            </div>
+                            <div>
+                              <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Invoice Name:</span>
+                              <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                                {formValues.invoiceName || 'N/A'}
+                              </p>
+                            </div>
+                          </>
+                        )}
+                        {isBillToParty && (
+                          <>
+                            <div>
+                              <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Bill-to-Party:</span>
+                              <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                                {formValues.billToParty || 'N/A'}
+                              </p>
+                            </div>
+                            <div>
+                              <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Branch Name:</span>
+                              <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                                {formValues.branchName || 'N/A'}
+                              </p>
+                            </div>
+                          </>
+                        )}
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Business Style:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {formValues.businessStyle || 'N/A'}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Tax Identification Number:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                            {formValues.taxIdentificationNumber || 'N/A'}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Opening Hours (AM):</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {formValues.openingHoursAm || 'N/A'}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Delivery Day:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {formValues.deliveryDay || 'N/A'}
+                          </p>
+                        </div>
+                      </div>
+                      
+                      {/* Purchasing Department */}
+                      <div className={`mt-4 pt-4 border-t ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        <h4 className={`font-semibold mb-3 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Purchasing Department</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Contact Person:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                              {formValues.contactPersonPd || 'N/A'}
+                            </p>
+                          </div>
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Mobile Number:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                              {formValues.mobileNumberPd || 'N/A'}
+                            </p>
+                          </div>
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Email Address:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                              {formValues.emailAddressPd || 'N/A'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Accounting Department */}
+                      <div className={`mt-4 pt-4 border-t ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        <h4 className={`font-semibold mb-3 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Accounting Department</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Contact Person:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                              {formValues.contactPersonAd || 'N/A'}
+                            </p>
+                          </div>
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Mobile Number:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                              {formValues.mobileNumberAd || 'N/A'}
+                            </p>
+                          </div>
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Email Address:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                              {formValues.emailAddressAd || 'N/A'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Shipping Address */}
+                      <div className={`mt-4 pt-4 border-t ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        <h4 className={`font-semibold mb-3 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Shipping Address</h4>
+                        <p className={`text-sm px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                          {formatAddress(
+                            formValues.streetAddressSA,
+                            formValues.street2AddressSA,
+                            formValues.districtSA,
+                            formValues.HouseNumberSA,
+                            formValues.PostalCodeSA,
+                            formValues.CitySA,
+                            formValues.CountrySA,
+                            formValues.RegionSA
+                          )}
+                        </p>
+                      </div>
+                      
+                      {/* Billing Address */}
+                      <div className={`mt-4 pt-4 border-t ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        <h4 className={`font-semibold mb-3 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Billing Address</h4>
+                        <p className={`text-sm px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                          {formatAddress(
+                            formValues.streetAddressBA,
+                            formValues.street2AddressBA,
+                            formValues.districtBA,
+                            formValues.HouseNumberBA,
+                            formValues.PostalCodeBA,
+                            formValues.CityBA,
+                            formValues.CountryBA,
+                            formValues.RegionBA
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    {/* Sales Information */}
+                    <div className={`p-4 rounded-lg border ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <h3 className={`text-lg font-semibold mb-4 pb-2 border-b ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        Sales Information
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Division:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                            {getDisplayName(formValues.division, divisionOptions, 'ref_id')}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Distribution Channel:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {getDisplayName(formValues.distributionChannel, distributionChannels)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Customer Group:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {getDisplayName(formValues.customerGroup, customerGroups)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Sales Office:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                            {getDisplayName(formValues.salesOffice, salesOffices)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Sales Group:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {getDisplayName(formValues.salesGroup, salesGroups)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Sales Agent:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                            {getDisplayName(formValues.salesAgent, salesAgents)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Price Group:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {getDisplayName(formValues.pricegroup, priceGroups)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>With Trade Discount:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${formValues.custpriceproced ? (theme === 'dark' ? 'bg-green-900/50 text-green-400 border border-green-700' : 'bg-green-50 text-green-700 border border-green-200') : (theme === 'dark' ? 'bg-slate-700 text-slate-400 border border-slate-600' : 'bg-slate-100 text-slate-500 border border-slate-300')}`}>
+                            {formValues.custpriceproced ? 'Yes' : 'No'}
+                          </p>
+                        </div>
+                        {formValues.custpriceproced && (
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Discount:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-green-400 border border-slate-600' : 'bg-green-50 text-green-700 border border-green-200'}`}>
+                              {formValues.discount || 'N/A'}
+                            </p>
+                          </div>
+                        )}
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>With Trade Asset Request:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${formValues.withTradeAssetRequest ? (theme === 'dark' ? 'bg-green-900/50 text-green-400 border border-green-700' : 'bg-green-50 text-green-700 border border-green-200') : (theme === 'dark' ? 'bg-slate-700 text-slate-400 border border-slate-600' : 'bg-slate-100 text-slate-500 border border-slate-300')}`}>
+                            {formValues.withTradeAssetRequest ? 'Yes' : 'No'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    {/* Billing Information */}
+                    <div className={`p-4 rounded-lg border ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <h3 className={`text-lg font-semibold mb-4 pb-2 border-b ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        Billing Information
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Customer Type:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                            {getDisplayName(formValues.customerType, customerTypes)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Mode of Payment:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                            {getDisplayName(formValues.modeOfPayment, modeOfPayments)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Requested Payment Terms:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                            {getDisplayName(formValues.requestedPaymentTerm, requestedPaymentTerms)}
+                          </p>
+                        </div>
+                        {formValues.requestedPaymentTerm !== 'RPYMNTT-04' && formValues.requestedPaymentTerm !== 'RPYMNTT-05' && (
+                          <>
+                            <div>
+                              <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Requested Credit Line:</span>
+                              <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                                {getDisplayName(formValues.requestedCreditLine, requestedCreditLines)}
+                              </p>
+                            </div>
+                            <div>
+                              <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Credit Line Amount:</span>
+                              <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-green-400 border border-slate-600' : 'bg-green-50 text-green-700 border border-green-200'}`}>
+                                {formValues.requestedCreditLineAmount ? formatAccountingAmount(formValues.requestedCreditLineAmount) : '₱0.00'}
+                              </p>
+                            </div>
+                          </>
+                        )}
+                        {formValues.requestedPaymentTerm === 'RPYMNTT-05' && (
+                          <div>
+                            <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Other Payment Terms:</span>
+                            <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-slate-100 border border-slate-600' : 'bg-white text-slate-900 border border-slate-300'}`}>
+                              {formValues.otherPaymentTerms || 'N/A'}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    
+                    {/* Document Requirements */}
+                    <div className={`p-4 rounded-lg border ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <h3 className={`text-lg font-semibold mb-4 pb-2 border-b ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                        Document Requirements
+                      </h3>
+                      <div className="space-y-3 text-sm">
+                        <div>
+                          <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Customer Business Type:</span>
+                          <p className={`mt-1 px-3 py-2 rounded-md font-semibold ${theme === 'dark' ? 'bg-slate-700 text-blue-400 border border-slate-600' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                            {formValues.customerBusinessType === 'cash' ? 'Reseller' :
+                             formValues.customerBusinessType === 'check' ? 'Sole Proprietor' :
+                             formValues.customerBusinessType === 'bank_transfer' ? 'Partnership or Corporation' :
+                             'N/A'}
+                          </p>
+                        </div>
+                        
+                        {/* Uploaded Documents Summary */}
+                        <div className={`mt-4 pt-4 border-t ${theme === 'dark' ? 'border-slate-600' : 'border-slate-300'}`}>
+                          <h4 className={`font-semibold mb-3 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Uploaded Documents</h4>
+                          <div className="space-y-2">
+                            {formValues.custpriceproced && (
+                              <div className="flex justify-between">
+                                <span>Trade Discount Agreement:</span>
+                                {renderDocStatus('tradeDiscountAgreement')}
+                              </div>
+                            )}
+                            {!formValues.withTradeAssetRequest && (
+                              <div className="flex justify-between">
+                                <span>Trade Asset Agreement:</span>
+                                {renderDocStatus('tradeAssetAgreement')}
+                              </div>
+                            )}
+                            {formValues.requestedPaymentTerm !== 'RPYMNTT-05' && (
+                              <div className="flex justify-between">
+                                <span>Customer Credit Recommendation Form:</span>
+                                {renderDocStatus('customerCreditRecommendationForm')}
+                              </div>
+                            )}
+                            {formValues.customerBusinessType === 'cash' && (
+                              <>
+                                <div className="flex justify-between">
+                                  <span>BIR Form 2303 or TIN ID:</span>
+                                  {renderDocStatus('bir2303Form')}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>2 Valid IDs:</span>
+                                  {renderDocStatus('validIds', { showCount: true })}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>Proof of Location:</span>
+                                  {renderDocStatus('proofOfLocation')}
+                                </div>
+                              </>
+                            )}
+                            {formValues.customerBusinessType === 'check' && (
+                              <>
+                                <div className="flex justify-between">
+                                  <span>BIR Form 2303:</span>
+                                  {renderDocStatus('bir2303FormDuplicate')}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>2 Valid IDs:</span>
+                                  {renderDocStatus('validIds', { showCount: true })}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>Signed PAW:</span>
+                                  {renderDocStatus('signedPaw')}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>Written Endorsement:</span>
+                                  {renderDocStatus('writtenEndorsement')}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>Business Permit:</span>
+                                  {renderDocStatus('businessPermit')}
+                                </div>
+                              </>
+                            )}
+                            {formValues.customerBusinessType === 'bank_transfer' && (
+                              <>
+                                <div className="flex justify-between">
+                                  <span>BIR Form 2303:</span>
+                                  {renderDocStatus('bir2303FormDuplicate')}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>Proof of Location:</span>
+                                  {renderDocStatus('proofOfLocation')}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>Article of Partnership/Incorporation:</span>
+                                  {renderDocStatus('articleOfPartnership')}
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>Business Permit:</span>
+                                  {renderDocStatus('businessPermit')}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()}
+            </div>
+            
+            <DialogFooter className="flex-col sm:flex-row gap-2 mt-4 pt-4 border-t">
               <Button
                 variant="outline"
                 onClick={() => setShowConfirmModal(false)}
@@ -3662,7 +4159,106 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
                 className="w-full sm:w-auto"
               >
                 <Save className="h-4 w-4 mr-2" />
-                {isSubmitting ? 'Creating...' : 'Confirm'}
+                {isSubmitting ? 'Creating...' : 'Confirm Registration'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Account Creation Success Modal */}
+        <Dialog open={showAccountSuccessModal} onOpenChange={setShowAccountSuccessModal}>
+          <DialogContent className="sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Check className="h-5 w-5 text-green-600" />
+                Customer Registration Successful
+              </DialogTitle>
+              <DialogDescription>
+                Customer and account have been created successfully
+              </DialogDescription>
+            </DialogHeader>
+            
+            <div className={`space-y-4 mt-4 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>
+              {accountCreationResult?.accountId ? (
+                <>
+                  <div className={`p-4 rounded-lg border ${theme === 'dark' ? 'bg-green-900/20 border-green-700' : 'bg-green-50 border-green-200'}`}>
+                    <h3 className={`font-semibold mb-3 ${theme === 'dark' ? 'text-green-400' : 'text-green-700'}`}>
+                      Customer Account Created
+                    </h3>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Customer Name:</span>
+                        <span className={theme === 'dark' ? 'text-slate-100' : 'text-slate-900'}>{accountCreationResult.customerName}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Document ID:</span>
+                        <span className={`font-mono ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>{accountCreationResult.docId}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Account ID:</span>
+                        <span className={`font-mono ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>{accountCreationResult.accountId}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Username/Email:</span>
+                        <span className={theme === 'dark' ? 'text-slate-100' : 'text-slate-900'}>{accountCreationResult.username}</span>
+                      </div>
+                      {accountCreationResult.temporaryPassword && (
+                        <div className={`mt-4 p-3 rounded border ${theme === 'dark' ? 'bg-yellow-900/20 border-yellow-700' : 'bg-yellow-50 border-yellow-200'}`}>
+                          <div className="flex justify-between items-center mb-2">
+                            <span className={`font-semibold ${theme === 'dark' ? 'text-yellow-400' : 'text-yellow-700'}`}>Temporary Password:</span>
+                            <span className={`font-mono text-lg font-bold ${theme === 'dark' ? 'text-yellow-300' : 'text-yellow-800'}`}>
+                              {accountCreationResult.temporaryPassword}
+                            </span>
+                          </div>
+                          <p className={`text-xs ${theme === 'dark' ? 'text-yellow-300' : 'text-yellow-700'}`}>
+                            ⚠️ Please save this password. The customer will need it to log in for the first time.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : accountCreationResult?.skippedReason ? (
+                <div className={`p-4 rounded-lg border ${theme === 'dark' ? 'bg-yellow-900/20 border-yellow-700' : 'bg-yellow-50 border-yellow-200'}`}>
+                  <h3 className={`font-semibold mb-2 ${theme === 'dark' ? 'text-yellow-400' : 'text-yellow-700'}`}>
+                    Customer Account Not Created
+                  </h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Customer Name:</span>
+                      <span className={theme === 'dark' ? 'text-slate-100' : 'text-slate-900'}>{accountCreationResult.customerName}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Document ID:</span>
+                      <span className={`font-mono ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>{accountCreationResult.docId}</span>
+                    </div>
+                    <div className={`mt-3 p-3 rounded ${theme === 'dark' ? 'bg-slate-700' : 'bg-white'}`}>
+                      <span className={`font-medium ${theme === 'dark' ? 'text-yellow-400' : 'text-yellow-700'}`}>Reason:</span>
+                      <p className={`mt-1 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>
+                        {accountCreationResult.skippedReason}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className={`p-4 rounded-lg border ${theme === 'dark' ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200'}`}>
+                  <p className={theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}>
+                    Customer registration completed successfully.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                onClick={() => {
+                  setShowAccountSuccessModal(false)
+                  form.reset()
+                  router.visit('/customers')
+                }}
+                className="w-full sm:w-auto"
+              >
+                Continue to Customers List
               </Button>
             </DialogFooter>
           </DialogContent>

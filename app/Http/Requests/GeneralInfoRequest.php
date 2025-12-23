@@ -26,6 +26,9 @@ class GeneralInfoRequest extends FormRequest
         'tin' => 'nullable|string|max:50', // temporarily not unique
         'opening_hours' => 'nullable|string',
         'delivery_day' => 'nullable|string|max:100',
+        'bp_code' => 'nullable|string|max:100',
+        'bill_to_party' => 'nullable|string|max:255',
+        'branch_name' => 'nullable|string|max:255',
 
         // Purchasing Department (all optional for testing)
         'contact_person_pd' => 'nullable|string|max:255',

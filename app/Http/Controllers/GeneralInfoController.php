@@ -7,7 +7,9 @@ use App\Models\GeneralInfo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Database\QueryException;
 use App\Services\WorkflowService;
+use App\Services\CustomerAccountService;
 
 class GeneralInfoController extends Controller
 {
@@ -19,23 +21,76 @@ class GeneralInfoController extends Controller
         try {
             return DB::transaction(function () use ($request) {
                 $data = $request->validated();
+                
+                // Log validated data for debugging (excluding sensitive info)
+                \Log::info('Creating general info', [
+                    'validated_fields_count' => count($data),
+                    'has_company' => isset($data['company']),
+                    'has_invoice_name' => isset($data['invoice_name']),
+                    'has_email_pd' => isset($data['email_address_pd']),
+                    'has_email_ad' => isset($data['email_address_ad']),
+                ]);
 
                 // System fields
                 $data['doc_id'] = GeneralInfo::generateDocId();
                 $data['status_id'] = $data['status_id'] ?? 1;
                 $data['date_created'] = now()->format('Y-m-d H:i:s');
                 $data['created_by'] = auth()->user()->display_name ?? 'System';
+                
+                // Ensure bp_code, bill_to_party, and branch_name have default values if not provided
+                if (!isset($data['bp_code']) || $data['bp_code'] === '') {
+                    $data['bp_code'] = null;
+                }
+                if (!isset($data['bill_to_party']) || $data['bill_to_party'] === '') {
+                    $data['bill_to_party'] = null;
+                }
+                if (!isset($data['branch_name']) || $data['branch_name'] === '') {
+                    $data['branch_name'] = null;
+                }
+                
+                // Filter data to only include fillable fields
+                $fillable = (new GeneralInfo)->getFillable();
+                $data = array_intersect_key($data, array_flip($fillable));
 
                 // Process uploaded documents if any
                 if ($request->has('uploaded_documents')) {
                     $this->processUploadedDocuments($data, $request->input('uploaded_documents'));
                 }
 
-                $generalInfo = GeneralInfo::create($data);
+                try {
+                    $generalInfo = GeneralInfo::create($data);
+                } catch (\Illuminate\Database\QueryException $dbError) {
+                    \Log::error('Database error creating GeneralInfo', [
+                        'error' => $dbError->getMessage(),
+                        'sql_state' => $dbError->errorInfo[0] ?? null,
+                        'error_code' => $dbError->errorInfo[1] ?? null,
+                        'error_message' => $dbError->errorInfo[2] ?? null,
+                    ]);
+                    throw $dbError;
+                }
                 
                 // Set date_created separately
                 $generalInfo->date_created = now();
                 $generalInfo->save();
+
+                // Auto-create a customer account tied to this general info
+                // Wrap in try-catch so account creation failure doesn't fail the entire transaction
+                $accountResult = null;
+                try {
+                    $accountResult = app(CustomerAccountService::class)->createFromGeneralInfo($generalInfo);
+                } catch (\Throwable $accountError) {
+                    \Log::error('Customer account creation failed (non-critical): ' . $accountError->getMessage(), [
+                        'general_info_id' => $generalInfo->id,
+                        'doc_id' => $generalInfo->doc_id,
+                        'trace' => $accountError->getTraceAsString()
+                    ]);
+                    // Set a default result so the transaction can continue
+                    $accountResult = [
+                        'account' => null,
+                        'temporary_password' => null,
+                        'skipped_reason' => 'Account creation failed: ' . $accountError->getMessage(),
+                    ];
+                }
 
                 // Initialize workflow for CSTMR using generated doc_id
                 try {
@@ -53,17 +108,29 @@ class GeneralInfoController extends Controller
                     \Log::error('Failed to initialize CSTMR workflow: '.$e->getMessage());
                 }
 
+                $responseData = $generalInfo->toArray();
+                $responseData['customer_account_id'] = $accountResult['account']->id ?? null;
+                $responseData['customer_account_temporary_password'] = $accountResult['temporary_password'] ?? null;
+                $responseData['customer_account_skipped_reason'] = $accountResult['skipped_reason'] ?? null;
+
                 return response()->json([
                     'success' => true,
                     'message' => 'General info created successfully',
-                    'data' => $generalInfo
+                    'data' => $responseData
                 ], 201);
             });
         } catch (\Throwable $e) {
+            \Log::error('Failed to create general info: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+                'request_data' => $request->except(['password', 'token'])
+            ]);
+            
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to create general info',
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
             ], 500);
         }
     }

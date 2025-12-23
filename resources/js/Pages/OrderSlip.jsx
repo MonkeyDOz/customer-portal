@@ -206,6 +206,7 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
       const searchLower = searchTerm.toLowerCase()
       filtered = filtered.filter(order => 
         order.doc_num?.toLowerCase().includes(searchLower) ||
+        order.bp_code?.toLowerCase().includes(searchLower) ||
         order.branch?.toLowerCase().includes(searchLower) ||
         order.vendor_code?.toLowerCase().includes(searchLower) ||
         order.vendor_name?.toLowerCase().includes(searchLower) ||
@@ -231,6 +232,12 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
       if (sortField === 'status') {
         aVal = getStatusDisplay(a)
         bVal = getStatusDisplay(b)
+      }
+      
+      // Handle vendor sorting by concatenated vendor code and name
+      if (sortField === 'vendor') {
+        aVal = formatVendor(a)
+        bVal = formatVendor(b)
       }
       
       if (aVal === null || aVal === undefined) aVal = ''
@@ -291,6 +298,13 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
       style: 'currency',
       currency: 'USD'
     }).format(amount)
+  }
+  const formatVendor = (order) => {
+    const code = order?.vendor_code
+    const name = order?.vendor_name
+    if (!code && !name) return '—'
+    if (code && name) return `${code} - ${name}`
+    return code || name || '—'
   }
 
   const handleSort = (field) => {
@@ -361,9 +375,9 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
   const exportToCSV = () => {
     const headers = [
       'Document #',
-      'Branch',
-      'Vendor Code',
-      'Vendor Name',
+      'BP Code',
+      'Customer Name',
+      'Vendor',
       'Article Number',
       'Article Description',
       'Ending Inv Qty',
@@ -380,9 +394,9 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
       headers.join(','),
       ...filteredOrders.map(order => [
         order.doc_num || '',
+        order.bp_code || '',
         order.branch || '',
-        order.vendor_code || '',
-        order.vendor_name || '',
+        formatVendor(order) || '',
         order.article_num || '',
         order.article_description || '',
         order.ending_inv_qty || 0,
@@ -408,9 +422,9 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
   // Table headers
   const headers = [
     { key: 'doc_num', label: 'Document #', sortable: true },
-    { key: 'branch', label: 'Branch', sortable: true },
-    { key: 'vendor_code', label: 'Vendor Code', sortable: true },
-    { key: 'vendor_name', label: 'Vendor Name', sortable: true },
+    { key: 'bp_code', label: 'BP Code', sortable: true },
+    { key: 'branch', label: 'Customer Name', sortable: true },
+    { key: 'vendor', label: 'Vendor', sortable: true },
     { key: 'status', label: 'Status', sortable: true }, // Sortable by status_name from tbl_customer_status
     { key: 'date_created', label: 'Date Created', sortable: true },
     { key: 'created_by', label: 'Created By', sortable: true },
@@ -426,7 +440,7 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
         }`}>
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 lg:gap-0">
             <div className="space-y-2">
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Stock Order Slips</h1>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Order Slip</h1>
               
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -485,33 +499,7 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
           </div>
         </div>
 
-        {/* Search and Filters */}
-        <div className={`rounded-2xl border shadow-lg p-6 transition-colors duration-200 ${
-          theme === 'dark' 
-            ? 'border-slate-700 bg-slate-800' 
-            : 'border-slate-200 bg-white'
-        }`}>
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Search by document #, branch, vendor code, vendor name, article #, status, created by..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className={`w-full pl-10 pr-4 py-2 rounded-lg border transition-colors duration-200 ${
-                    theme === 'dark' 
-                      ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder-slate-400 focus:border-slate-500' 
-                      : 'bg-white border-slate-300 text-slate-900 placeholder-slate-500 focus:border-slate-500'
-                  }`}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Status Tabs */}
+        {/* Status Tabs + Table */}
         <div className={`rounded-2xl border shadow-lg overflow-hidden transition-colors duration-200 ${
           theme === 'dark' 
             ? 'border-slate-700 bg-slate-800' 
@@ -522,40 +510,62 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
               ? 'bg-slate-700 border-slate-600' 
               : 'bg-slate-50 border-slate-200'
           }`}>
-            <h3 className={`text-lg font-semibold transition-colors duration-200 ${
-              theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
-            }`}>
-              Stock Order Slip Directory
-            </h3>
-            
-            {/* Tab Navigation */}
-            <div className="flex flex-wrap gap-2 mt-4">
-              {statusTabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
-                    activeTab === tab.key
-                      ? theme === 'dark'
-                        ? 'bg-slate-600 text-white shadow-md'
-                        : 'bg-slate-600 text-white shadow-md'
-                      : theme === 'dark'
-                        ? 'bg-slate-700 text-slate-300 hover:bg-slate-600 hover:text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-800'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-xs ${
-                    activeTab === tab.key
-                      ? 'bg-white/20 text-white'
-                      : theme === 'dark'
-                        ? 'bg-slate-600 text-slate-300'
-                        : 'bg-slate-200 text-slate-600'
-                  }`}>
-                    {tabCounts[tab.key] || 0}
-                  </span>
-                </button>
-              ))}
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h3 className={`text-lg font-semibold transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+                }`}>
+                  Stock Order Slip Directory
+                </h3>
+                
+                {/* Tab Navigation */}
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {statusTabs.map((tab) => (
+                    <button
+                      key={tab.key}
+                      onClick={() => setActiveTab(tab.key)}
+                      className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
+                        activeTab === tab.key
+                          ? theme === 'dark'
+                            ? 'bg-slate-600 text-white shadow-md'
+                            : 'bg-slate-600 text-white shadow-md'
+                          : theme === 'dark'
+                            ? 'bg-slate-700 text-slate-300 hover:bg-slate-600 hover:text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-800'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs ${
+                        activeTab === tab.key
+                          ? 'bg-white/20 text-white'
+                          : theme === 'dark'
+                            ? 'bg-slate-600 text-slate-300'
+                            : 'bg-slate-200 text-slate-600'
+                      }`}>
+                        {tabCounts[tab.key] || 0}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Inline Search */}
+              <div className="w-full max-w-md">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className={`w-full pl-10 pr-4 py-2 rounded-lg border text-sm transition-colors duration-200 ${
+                      theme === 'dark' 
+                        ? 'bg-slate-700 border-slate-600 text-slate-100 placeholder-slate-400 focus:border-slate-500' 
+                        : 'bg-white border-slate-300 text-slate-900 placeholder-slate-500 focus:border-slate-500'
+                    }`}
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -619,21 +629,21 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
                         </div>
                       </TableCell>
 
-                      {/* Branch */}
+                      {/* BP Code */}
+                      <TableCell className="whitespace-nowrap">
+                        <span className={`transition-colors duration-200 ${
+                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                        }`}>{formatValue(order.bp_code)}</span>
+                      </TableCell>
+
+                      {/* Customer Name (Branch) */}
                       <TableCell className="whitespace-nowrap">
                         <span className={`font-medium transition-colors duration-200 ${
                           theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
                         }`}>{formatBranch(order.branch)}</span>
                       </TableCell>
 
-                      {/* Vendor Code */}
-                      <TableCell className="whitespace-nowrap">
-                        <span className={`transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
-                        }`}>{formatValue(order.vendor_code)}</span>
-                      </TableCell>
-
-                      {/* Vendor Name */}
+                      {/* Vendor */}
                       <TableCell className="whitespace-nowrap">
                         <div className="flex items-center gap-3">
                           <div className={`h-10 w-10 rounded-lg flex items-center justify-center transition-colors duration-200 ${
@@ -646,10 +656,7 @@ export default function OrderSlip({ auth, orderSlips, pagination, statuses = [] 
                           <div>
                             <p className={`font-medium transition-colors duration-200 ${
                               theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
-                            }`}>{formatValue(order.vendor_name)}</p>
-                            <p className={`text-xs transition-colors duration-200 ${
-                              theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
-                            }`}>{formatValue(order.vendor_code)}</p>
+                            }`}>{formatVendor(order)}</p>
                           </div>
                         </div>
                       </TableCell>

@@ -56,11 +56,13 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
   const [articleSearchTerms, setArticleSearchTerms] = useState({}) // Track search terms for each article
   const [dropdownPosition, setDropdownPosition] = useState({}) // Track dropdown positions
   const dropdownRefs = useRef({}) // Refs for dropdown inputs
+  const [branchOptions, setBranchOptions] = useState([]) // Store branch options from API
+  const [isLoadingBranches, setIsLoadingBranches] = useState(false)
   const [formData, setFormData] = useState({
     branch: '',
     seriesNumber: '',
-    vendorCode: '',
-    vendorName: '',
+    vendorCode: '200508',
+    vendorName: "CARMEN'S BEST",
     deliveryDate: '',
     datePrepared: new Date().toISOString().split('T')[0],
     articles: [{
@@ -91,6 +93,10 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
+  }
+
+  const handleBranchChange = (value) => {
+    handleInputChange('branch', value)
   }
 
   const handleArticleChange = (index, field, value) => {
@@ -135,27 +141,26 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
   }
 
   const validateForm = () => {
-    // Validate articles - all fields except articleNo are required
+    setErrorMessage('')
+
+    if (!formData.branch || formData.branch.trim() === '') {
+      setErrorMessage('Branch is required.')
+      return { valid: false, validArticles: [] }
+    }
+
+    // Validate articles - all fields except articleNo, endingInvtyQty, and endingInvtyUom are required
     const validationErrors = []
     const validArticles = formData.articles.filter((article, index) => {
       const hasData = article.articleDescription || 
-                     article.endingInvtyQty || 
-                     article.endingInvtyUom ||
                      article.salesOrderQty ||
                      article.salesOrderUom
       
       if (!hasData) return false
       
-      // Check required fields (all except articleNo)
+      // Check required fields (all except articleNo, endingInvtyQty, and endingInvtyUom)
       const missingFields = []
       if (!article.articleDescription || article.articleDescription.trim() === '') {
         missingFields.push('Article Description')
-      }
-      if (!article.endingInvtyQty || article.endingInvtyQty === '') {
-        missingFields.push('Ending Inventory Quantity')
-      }
-      if (!article.endingInvtyUom || article.endingInvtyUom.trim() === '') {
-        missingFields.push('Ending Inventory UOM')
       }
       if (!article.salesOrderQty || article.salesOrderQty === '') {
         missingFields.push('Sales Order Quantity')
@@ -388,6 +393,49 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
     }
   }, [showPrintPreview, formData])
 
+  // Fetch branches on component mount
+  useEffect(() => {
+    const fetchBranches = async () => {
+      try {
+        setIsLoadingBranches(true)
+        const response = await fetch('/api/branches')
+        const result = await response.json()
+        
+        if (result.success) {
+          // Filter branches to only include those with a bp_code value
+          const branchesWithBpCode = result.data.filter(branch => 
+            branch.bp_code !== null && 
+            branch.bp_code !== undefined && 
+            branch.bp_code !== ''
+          )
+          
+          // Create unique keys for branches
+          const branchesWithKeys = branchesWithBpCode.map((branch, index) => {
+            const code = String(branch.bp_code)
+            const name = String(branch.invoice_name || '')
+            // Create a unique identifier combining bp_code, invoice_name, and index
+            const uniqueId = `branch-${code}-${name}-${index}`
+            
+            return {
+              ...branch,
+              uniqueId: uniqueId
+            }
+          })
+          
+          setBranchOptions(branchesWithKeys)
+        } else {
+          console.error('Failed to fetch branches:', result.message)
+        }
+      } catch (error) {
+        console.error('Error fetching branches:', error)
+      } finally {
+        setIsLoadingBranches(false)
+      }
+    }
+
+    fetchBranches()
+  }, [])
+
   // Display errors from page props
   useEffect(() => {
     if (pageErrors && Object.keys(pageErrors).length > 0) {
@@ -484,19 +532,32 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                 }`}>
                   Branch <span className="text-red-500">*</span>
                 </Label>
-                <Input
-                  value={formData.branch}
-                  onChange={(e) => handleInputChange('branch', e.target.value)}
-                  placeholder="Enter branch name"
-                  className={`transition-colors duration-200 ${
+                <Select
+                  value={formData.branch || undefined}
+                  onValueChange={(value) => {
+                    handleBranchChange(value)
+                  }}
+                  disabled={isLoadingBranches}
+                >
+                  <SelectTrigger className={`transition-colors duration-200 ${
                     theme === 'dark' 
                       ? 'bg-slate-700 border-slate-600 text-slate-100' 
                       : 'bg-white border-slate-300'
-                  }`}
-                />
+                  }`}>
+                    <SelectValue placeholder={isLoadingBranches ? "Loading branches..." : "Select branch"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {branchOptions.map((branch) => (
+                      <SelectItem key={branch.uniqueId || `branch-${branch.bp_code}-${branch.invoice_name}`} value={String(branch.bp_code)}>
+                        {branch.bp_code} - {branch.invoice_name}
+                      </SelectItem>
+                    ))}
+                    {branchOptions.length === 0 && !isLoadingBranches && (
+                      <SelectItem value="no-branches" disabled>No branches available</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
               </div>
-
-             
             </div>
 
             {/* Vendor Information */}
@@ -507,40 +568,26 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                 }`}>
                   VENDOR CODE <span className="text-red-500">*</span>
                 </Label>
-                <Select
+                <Input
                   value={formData.vendorCode}
-                  onValueChange={handleVendorChange}
-                >
-                  <SelectTrigger className={`transition-colors duration-200 ${
+                  readOnly
+                  className={`transition-colors duration-200 ${
                     theme === 'dark' 
                       ? 'bg-slate-700 border-slate-600 text-slate-100' 
                       : 'bg-white border-slate-300'
-                  }`}>
-                    <SelectValue placeholder="Select vendor code" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {vendors.map((vendor) => (
-                      <SelectItem key={vendor.id || vendor.code} value={vendor.code}>
-                        {vendor.code} - {vendor.name}
-                      </SelectItem>
-                    ))}
-                    {vendors.length === 0 && (
-                      <SelectItem value="200508">200508 - CARMEN'S BEST</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
+                  }`}
+                />
               </div>
 
               <div className="space-y-2">
                 <Label className={`transition-colors duration-200 ${
                   theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
                 }`}>
-                  VENDOR NAME
+                  VENDOR NAME <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   value={formData.vendorName}
-                  onChange={(e) => handleInputChange('vendorName', e.target.value)}
-                  placeholder="Vendor name"
+                  readOnly
                   className={`transition-colors duration-200 ${
                     theme === 'dark' 
                       ? 'bg-slate-700 border-slate-600 text-slate-100' 
@@ -572,7 +619,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                   }`}
                 >
                   <Plus className="h-4 w-4" />
-                  Add Article
+                  Add Item
                 </Button>
               </div>
 
@@ -592,19 +639,19 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                         }`}>ARTICLE NO.</TableHead>
                         <TableHead className={`font-semibold transition-colors duration-200 ${
                           theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>ARTICLE DESCRIPTION <span className="text-red-500">*</span></TableHead>
+                        } w-[340px] whitespace-nowrap`}>ARTICLE DESCRIPTION <span className="text-red-500">*</span></TableHead>
                         <TableHead className={`font-semibold transition-colors duration-200 ${
                           theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>ENDING INVTY QTY <span className="text-red-500">*</span></TableHead>
+                        } w-28 whitespace-nowrap`}>ENDING INVTY QTY</TableHead>
                         <TableHead className={`font-semibold transition-colors duration-200 ${
                           theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>ENDING INVTY UOM <span className="text-red-500">*</span></TableHead>
+                        } w-28 whitespace-nowrap`}>ENDING INVTY UOM</TableHead>
                         <TableHead className={`font-semibold transition-colors duration-200 ${
                           theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>SALES ORDER QTY <span className="text-red-500">*</span></TableHead>
+                        } w-32 whitespace-nowrap`}>SALES ORDER QTY <span className="text-red-500">*</span></TableHead>
                         <TableHead className={`font-semibold transition-colors duration-200 ${
                           theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                        }`}>SALES ORDER UOM <span className="text-red-500">*</span></TableHead>
+                        } w-32 whitespace-nowrap`}>SALES ORDER UOM <span className="text-red-500">*</span></TableHead>
                         <TableHead className={`font-semibold transition-colors duration-200 ${
                           theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
                         }`}>Actions</TableHead>
@@ -627,7 +674,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                               }`}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="w-[340px]">
                             <div className="relative">
                               <div className="relative">
                                 <Input
@@ -775,15 +822,14 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                               )}
                             </div>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="w-24">
                             <Input
                               type="number"
                               min="0"
                               step="0.01"
                               value={article.endingInvtyQty}
                               onChange={(e) => handleArticleChange(index, 'endingInvtyQty', e.target.value)}
-                              placeholder="0 *"
-                              required
+                              placeholder="0"
                               className={`transition-colors duration-200 ${
                                 theme === 'dark' 
                                   ? 'bg-slate-700 border-slate-600 text-slate-100' 
@@ -791,12 +837,11 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                               }`}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="w-24">
                             <Input
                               value={article.endingInvtyUom}
                               onChange={(e) => handleArticleChange(index, 'endingInvtyUom', e.target.value)}
-                              placeholder="UOM *"
-                              required
+                              placeholder="UOM"
                               className={`transition-colors duration-200 ${
                                 theme === 'dark' 
                                   ? 'bg-slate-700 border-slate-600 text-slate-100' 
@@ -804,7 +849,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                               }`}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="w-28">
                             <Input
                               type="number"
                               min="0"
@@ -820,7 +865,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                               }`}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="w-28">
                             <Input
                               value={article.salesOrderUom}
                               onChange={(e) => handleArticleChange(index, 'salesOrderUom', e.target.value)}

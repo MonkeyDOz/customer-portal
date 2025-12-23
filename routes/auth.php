@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\CustomerLoginController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
@@ -55,5 +56,19 @@ Route::middleware('auth')->group(function () {
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
+        ->name('logout');
+});
+
+// Customer Authentication Routes
+Route::middleware(['guest:customer'])->prefix('customer')->name('customer.')->group(function () {
+    Route::get('login', [CustomerLoginController::class, 'create'])
+        ->name('login');
+
+    Route::post('login', [CustomerLoginController::class, 'store'])
+        ->name('login.store');
+});
+
+Route::middleware('auth:customer')->prefix('customer')->name('customer.')->group(function () {
+    Route::post('logout', [CustomerLoginController::class, 'destroy'])
         ->name('logout');
 });

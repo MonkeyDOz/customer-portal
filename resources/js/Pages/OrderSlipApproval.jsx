@@ -24,77 +24,125 @@ import { useTheme } from '@/contexts/ThemeContext'
 import { useState, useMemo } from 'react'
 import { router } from '@inertiajs/react'
 
-// Sample data - replace with actual data from your backend
-const sampleOrderSlips = [
-  {
-    id: 1,
-    seriesNumber: "08",
-    branch: "SVI AURA PREMIERE",
-    vendorCode: "200508",
-    vendorName: "CARMEN'S BEST",
-    deliveryDate: "2024-08-08",
-    datePrepared: "2024-08-01",
-    itemsCount: 13,
-    status: "Pending",
-    preparedBy: "Antene Pund",
-    checkedBy: "RELAN B. DIAMANTE",
-    approvedBy: "TERESA EBREO",
-    createdAt: "2024-08-01"
-  },
-  {
-    id: 2,
-    seriesNumber: "09",
-    branch: "SVI AURA PREMIERE",
-    vendorCode: "200509",
-    vendorName: "Ice Cream Vendor",
-    deliveryDate: "2024-08-10",
-    datePrepared: "2024-08-02",
-    itemsCount: 10,
-    status: "Confirmed",
-    preparedBy: "Have Duno",
-    checkedBy: "RELAN B. DIAMANTE",
-    approvedBy: "TERESA EBREO",
-    createdAt: "2024-08-02"
-  }
-]
 
 export default function OrderSlip({ auth, orderSlips, pagination }) {
   const { theme } = useTheme()
   const [activeTab, setActiveTab] = useState('all')
   const [searchTerm, setSearchTerm] = useState('')
-  const [sortField, setSortField] = useState('created_at')
+  const [sortField, setSortField] = useState('createdAt')
   const [sortDirection, setSortDirection] = useState('desc')
-  const orders = orderSlips || sampleOrderSlips
+  const orders = orderSlips || []
 
-  // Define status tabs
-  const statusTabs = [
-    { key: 'all', label: 'All', count: 0 },
-    { key: 'Pending', label: 'Pending', count: 0 },
-    { key: 'Confirmed', label: 'Confirmed', count: 0 },
-    { key: 'Shipped', label: 'Shipped', count: 0 },
-    { key: 'Delivered', label: 'Delivered', count: 0 },
-    { key: 'Cancelled', label: 'Cancelled', count: 0 }
-  ]
+  // Normalize status based on status_id (6 -> APPROVED, etc.)
+  const normalizedOrders = useMemo(() => {
+    const mapStatus = (statusId, fallbackStatus) => {
+      const idNum = Number(statusId)
+      const fbNum = Number(fallbackStatus)
+      const hasNumericFallback = !Number.isNaN(fbNum)
+
+      switch (idNum) {
+        case 1: return 'NEW'
+        case 2: return 'APPROVED' // treat ONGOING as APPROVED
+        case 3: return 'APPROVED'
+        case 4: return 'REJECTED'
+        case 5: return 'CANCELLED'
+        default: {
+          if (hasNumericFallback) {
+            if (fbNum === 1) return 'NEW'
+            if (fbNum === 2) return 'APPROVED'
+            if (fbNum === 3) return 'APPROVED'
+            if (fbNum === 4) return 'REJECTED'
+            if (fbNum === 5) return 'CANCELLED'
+          }
+          const fb = (fallbackStatus && String(fallbackStatus).toUpperCase()) || 'NEW'
+          if (fb === 'IN PROGRESS' || fb === 'PENDING' || fb === 'ONGOING') return 'APPROVED'
+          return fb
+        }
+      }
+    }
+
+    return orders.map(order => ({
+      ...order,
+      status: mapStatus(order.status_id, order.status)
+    }))
+  }, [orders])
+
+  // Dynamically generate status tabs from actual data
+  const statusTabs = useMemo(() => {
+    const baseTabs = [{ key: 'all', label: 'All', count: 0 }]
+    
+    // Always include these standard status tabs (tbl_customer_status mapping)
+    const standardTabs = [
+      { key: 'NEW', label: 'NEW', count: 0 },
+      { key: 'APPROVED', label: 'APPROVED', count: 0 },
+      { key: 'REJECTED', label: 'REJECTED', count: 0 },
+      { key: 'CANCELLED', label: 'CANCELLED', count: 0 }
+    ]
+    
+    if (!normalizedOrders || normalizedOrders.length === 0) {
+      return [...baseTabs, ...standardTabs]
+    }
+    
+    // Get unique statuses from orders
+    const uniqueStatuses = [...new Set(
+      normalizedOrders
+        .map(order => order.status || 'Pending')
+    )]
+    
+    // Create tabs for statuses found in data, but ensure APPROVED and REJECTED are always included
+    const statusTabsFromData = uniqueStatuses
+      .filter(status => status && status !== 'all')
+      .map(status => ({
+        key: status,
+        label: status,
+        count: 0
+      }))
+    
+    // Merge standard tabs with data tabs, avoiding duplicates
+    const allStatusKeys = new Set([
+      ...standardTabs.map(t => t.key),
+      ...statusTabsFromData.map(t => t.key)
+    ])
+    
+    // Create final tabs list: base + standard tabs (ensuring APPROVED and REJECTED are included) + any additional from data
+    const finalTabs = [...baseTabs]
+    
+    // Add standard tabs first
+    standardTabs.forEach(tab => {
+      if (allStatusKeys.has(tab.key)) {
+        finalTabs.push(tab)
+      }
+    })
+    
+    // Add any additional statuses from data that aren't in standard tabs
+    statusTabsFromData.forEach(tab => {
+      if (!standardTabs.find(st => st.key === tab.key)) {
+        finalTabs.push(tab)
+      }
+    })
+    
+    return finalTabs
+  }, [orders])
 
   // Calculate counts for each status
   const tabCounts = useMemo(() => {
-    if (!orders) return {}
+    if (!normalizedOrders) return {}
     
     const counts = {}
-    orders.forEach(order => {
+    normalizedOrders.forEach(order => {
       const status = order.status || 'Pending'
       counts[status] = (counts[status] || 0) + 1
     })
     
-    counts['all'] = orders.length
+    counts['all'] = normalizedOrders.length
     return counts
-  }, [orders])
+  }, [normalizedOrders])
 
   // Filter and search orders
   const filteredOrders = useMemo(() => {
-    if (!orders) return []
+    if (!normalizedOrders) return []
     
-    let filtered = orders
+    let filtered = normalizedOrders
 
     // Filter by status
     if (activeTab !== 'all') {
@@ -112,17 +160,39 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
         order.branch?.toLowerCase().includes(searchLower) ||
         order.vendorCode?.toLowerCase().includes(searchLower) ||
         order.vendorName?.toLowerCase().includes(searchLower) ||
+        order.preparedBy?.toLowerCase().includes(searchLower) ||
         order.id?.toString().includes(searchLower)
       )
     }
 
     // Sort
     filtered.sort((a, b) => {
-      let aVal = a[sortField]
-      let bVal = b[sortField]
+      // Map sortField to actual field names
+      const fieldMap = {
+        'seriesNumber': 'seriesNumber',
+        'branch': 'branch',
+        'vendorCode': 'vendorCode',
+        'vendorName': 'vendorName',
+        'requestor': 'preparedBy',
+        'datePrepared': 'datePrepared',
+        'itemsCount': 'itemsCount',
+        'status': 'status',
+        'createdAt': 'createdAt',
+        'created_at': 'createdAt'
+      }
+      
+      const actualField = fieldMap[sortField] || sortField
+      let aVal = a[actualField]
+      let bVal = b[actualField]
       
       if (aVal === null || aVal === undefined) aVal = ''
       if (bVal === null || bVal === undefined) bVal = ''
+      
+      // Handle date sorting
+      if (actualField === 'datePrepared' || actualField === 'createdAt') {
+        aVal = aVal ? new Date(aVal).getTime() : 0
+        bVal = bVal ? new Date(bVal).getTime() : 0
+      }
       
       if (sortDirection === 'asc') {
         return aVal > bVal ? 1 : -1
@@ -163,40 +233,41 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
   }
 
   const getStatusStyling = (status) => {
+    const statusUpper = String(status || '').toUpperCase()
     const statusConfig = {
-      'Pending': {
-        bg: 'bg-yellow-100',
-        text: 'text-yellow-800',
-        border: 'border-yellow-200',
-        dot: 'bg-yellow-500'
-      },
-      'Confirmed': {
+      'NEW': {
         bg: 'bg-blue-100',
         text: 'text-blue-800',
         border: 'border-blue-200',
         dot: 'bg-blue-500'
       },
-      'Shipped': {
-        bg: 'bg-purple-100',
-        text: 'text-purple-800',
-        border: 'border-purple-200',
-        dot: 'bg-purple-500'
+      'PENDING': {
+        bg: 'bg-yellow-100',
+        text: 'text-yellow-800',
+        border: 'border-yellow-200',
+        dot: 'bg-yellow-500'
       },
-      'Delivered': {
+      'APPROVED': {
         bg: 'bg-emerald-100',
         text: 'text-emerald-800',
         border: 'border-emerald-200',
         dot: 'bg-emerald-500'
       },
-      'Cancelled': {
+      'REJECTED': {
         bg: 'bg-red-100',
         text: 'text-red-800',
         border: 'border-red-200',
         dot: 'bg-red-500'
-      }
+      },
+      'CANCELLED': {
+        bg: 'bg-gray-100',
+        text: 'text-gray-800',
+        border: 'border-gray-200',
+        dot: 'bg-gray-500'
+      },
     }
     
-    return statusConfig[status] || statusConfig['Pending']
+    return statusConfig[statusUpper] || statusConfig['NEW']
   }
 
   const exportToCSV = () => {
@@ -205,7 +276,7 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
       'Branch',
       'Vendor Code',
       'Vendor Name',
-      'Delivery Date',
+      'Requestor',
       'Date Prepared',
       'Items Count',
       'Status',
@@ -222,7 +293,7 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
         order.branch || '',
         order.vendorCode || '',
         order.vendorName || '',
-        order.deliveryDate || '',
+        order.preparedBy || '',
         order.datePrepared || '',
         order.itemsCount || 0,
         order.status || 'Pending',
@@ -248,10 +319,10 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
     { key: 'branch', label: 'Branch', sortable: true },
     { key: 'vendorCode', label: 'Vendor Code', sortable: true },
     { key: 'vendorName', label: 'Vendor Name', sortable: true },
-    { key: 'deliveryDate', label: 'Delivery Date', sortable: true },
+    { key: 'requestor', label: 'Requestor', sortable: true },
     { key: 'datePrepared', label: 'Date Prepared', sortable: true },
     { key: 'itemsCount', label: 'Items', sortable: true },
-    { key: 'status', label: 'Status', sortable: false },
+    { key: 'status', label: 'Status', sortable: true },
     { key: 'actions', label: 'View', sortable: false }
   ]
 
@@ -265,9 +336,7 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 lg:gap-0">
             <div className="space-y-2">
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Order Slip Approvals</h1>
-              <p className="text-slate-300 text-sm sm:text-base lg:text-lg">
-                Review and approve stock order slips
-              </p>
+              
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
               <Button 
@@ -311,19 +380,6 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
               <Filter className="h-8 w-8 text-slate-400" />
             </div>
           </div>
-          <div className={`rounded-xl p-6 text-white shadow-lg transition-colors duration-200 ${
-            theme === 'dark' ? 'bg-slate-800' : 'bg-slate-700'
-          }`}>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-slate-300 text-sm font-medium">Total Value</p>
-                <p className="text-3xl font-bold">
-                  {formatCurrency(filteredOrders.reduce((sum, order) => sum + (order.totalAmount || 0), 0))}
-                </p>
-              </div>
-              <DollarSign className="h-8 w-8 text-slate-400" />
-            </div>
-          </div>
         </div>
 
         {/* Search and Filters */}
@@ -338,7 +394,7 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Search by series #, branch, vendor code, vendor name..."
+                  placeholder="Search by series #, branch, vendor code, vendor name, requestor..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className={`w-full pl-10 pr-4 py-2 rounded-lg border transition-colors duration-200 ${
@@ -438,7 +494,11 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
                   ))}
                   <TableHead className={`font-semibold transition-colors duration-200 whitespace-nowrap ${
                     theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                  }`}>View</TableHead>
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      <span>View</span>
+                    </div>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -487,11 +547,11 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
                       </div>
                     </TableCell>
 
-                    {/* Delivery Date */}
-                    <TableCell className={`text-sm transition-colors duration-200 whitespace-nowrap ${
-                      theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
-                    }`}>
-                      {formatDate(order.deliveryDate)}
+                    {/* Requestor */}
+                    <TableCell className="whitespace-nowrap">
+                      <span className={`font-medium transition-colors duration-200 ${
+                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                      }`}>{formatValue(order.preparedBy)}</span>
                     </TableCell>
 
                     {/* Date Prepared */}
@@ -499,20 +559,6 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
                       theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
                     }`}>
                       {formatDate(order.datePrepared)}
-                    </TableCell>
-
-                    {/* Status */}
-                    <TableCell>
-                      <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                        getStatusStyling(order.status || 'Pending').bg
-                      } ${getStatusStyling(order.status || 'Pending').text} border ${
-                        getStatusStyling(order.status || 'Pending').border
-                      }`}>
-                        <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
-                          getStatusStyling(order.status || 'Pending').dot
-                        }`}></div>
-                        {order.status || 'Pending'}
-                      </span>
                     </TableCell>
 
                     {/* Items Count */}
@@ -529,6 +575,20 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
                       </div>
                     </TableCell>
 
+                    {/* Status */}
+                    <TableCell>
+                      <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                        getStatusStyling(order.status || 'Pending').bg
+                      } ${getStatusStyling(order.status || 'Pending').text} border ${
+                        getStatusStyling(order.status || 'Pending').border
+                      }`}>
+                        <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
+                          getStatusStyling(order.status || 'Pending').dot
+                        }`}></div>
+                        {order.status || 'Pending'}
+                      </span>
+                    </TableCell>
+
                     {/* Date Created - removed, using Date Prepared instead */}
 
                     {/* Actions */}
@@ -536,7 +596,11 @@ export default function OrderSlip({ auth, orderSlips, pagination }) {
                       <Button 
                         variant="ghost" 
                         size="sm" 
-                        onClick={() => router.visit(`/order-slips/approval/${order.id}`)}
+                        onClick={() => {
+                          // Use doc_num (which is the full document number)
+                          const docNum = order.doc_num || order.seriesNumber || '';
+                          router.visit(`/order-slips/approval/${encodeURIComponent(docNum)}`);
+                        }}
                         className={`h-8 w-8 p-0 rounded-lg transition-colors duration-200 ${
                           theme === 'dark' 
                             ? 'hover:bg-slate-700 text-slate-300 hover:text-slate-100' 
