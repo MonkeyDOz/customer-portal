@@ -23,6 +23,7 @@ return new class extends Migration
             $table->string('currency', 10)->default('PHP');
             $table->string('payment_terms', 50)->default('NET 30');
             $table->enum('status', ['draft', 'generated', 'sent', 'paid'])->default('generated');
+            $table->timestamp('archived_at')->nullable();
             $table->unsignedBigInteger('generated_by')->nullable();
             $table->text('notes')->nullable();
             $table->timestamps();
@@ -33,6 +34,7 @@ return new class extends Migration
             $table->index('date_from');
             $table->index('date_to');
             $table->index('status');
+            $table->index('archived_at');
         });
     }
 

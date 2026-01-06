@@ -17,6 +17,8 @@ return new class extends Migration
             $table->string('branch', 255)->nullable()->comment('Branch name');
             $table->string('vendor_code', 50)->nullable()->comment('Vendor code');
             $table->string('vendor_name', 255)->nullable()->comment('Vendor name');
+            $table->string('signature')->nullable()->comment('Signature');
+            $table->timestamp('approved_date')->nullable()->comment('Approval date');
             $table->string('article_num', 100)->nullable()->comment('Article number');
             $table->string('article_description', 500)->nullable()->comment('Article description');
             $table->decimal('ending_inv_qty', 10, 2)->nullable()->comment('Ending inventory quantity');

@@ -26,9 +26,17 @@ class RolePermissionSeeder extends Seeder
             $key = ['rolename' => $attributes['rolename']];
             return Role::firstOrCreate($key, $attributes);
         };
-        // Create some basic permissions based on existing modules (exclude module IDs 1-11 and category IDs 1-5)
-        $modules = Module::whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-            ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5])
+        
+        // Get active module categories, excluding excluded ones
+        $excludedCategories = \App\Services\RolePermissionService::getExcludedCategories();
+        $activeCategories = ModuleCategory::where('statid', 1)
+            ->whereNotIn('modulecategory', $excludedCategories)
+            ->pluck('id')
+            ->toArray();
+        
+        // Create some basic permissions based on existing modules in active categories
+        $modules = Module::where('statid', 1)
+            ->whereIn('modulecategoryid', $activeCategories)
             ->get();
         
         $permissions = [];
@@ -72,155 +80,10 @@ class RolePermissionSeeder extends Seeder
             ]);
         }
 
-        // Create specific management permissions
-        $managementPermissions = [
-            // Role Management
-            $createPermission([
-                'permissionname' => 'role-management-view',
-                'permissiondescription' => 'View role management page',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'role-management-create',
-                'permissiondescription' => 'Create new roles',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'role-management-edit',
-                'permissiondescription' => 'Edit existing roles',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'role-management-delete',
-                'permissiondescription' => 'Delete roles',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            
-            // User Role Management
-            $createPermission([
-                'permissionname' => 'user-role-view',
-                'permissiondescription' => 'View user role management page',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'user-role-create',
-                'permissiondescription' => 'Assign roles to users',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'user-role-edit',
-                'permissiondescription' => 'Edit user role assignments',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'user-role-delete',
-                'permissiondescription' => 'Remove user role assignments',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            
-            // User Management
-            $createPermission([
-                'permissionname' => 'user-management-view',
-                'permissiondescription' => 'View user management page',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'user-management-create',
-                'permissiondescription' => 'Create new users',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'user-management-edit',
-                'permissiondescription' => 'Edit existing users',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'user-management-delete',
-                'permissiondescription' => 'Delete users',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            
-            // Permission Management
-            $createPermission([
-                'permissionname' => 'permission-management-view',
-                'permissiondescription' => 'View permission management page',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'permission-management-create',
-                'permissiondescription' => 'Create new permissions',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'permission-management-edit',
-                'permissiondescription' => 'Edit existing permissions',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-            $createPermission([
-                'permissionname' => 'permission-management-delete',
-                'permissiondescription' => 'Delete permissions',
-                'moduleid' => null,
-                'statid' => 1,
-                'datecreated' => now(),
-                'createdby_userid' => 1,
-            ]),
-        ];
-
-        // Add management permissions to the permissions array
-        $permissions = array_merge($permissions, $managementPermissions);
-
-        // Ensure disbursement shorthand permissions exist for route checks
+        // Only create shorthand permissions for customers (disbursement is excluded)
         $shorthand = [
             ['permissionname' => 'customers.view', 'permissiondescription' => 'Customers view shorthand'],
             ['permissionname' => 'customers.create', 'permissiondescription' => 'Customers create shorthand'],
-            ['permissionname' => 'disbursement.view', 'permissiondescription' => 'Disbursement view shorthand'],
-            ['permissionname' => 'disbursement.create', 'permissiondescription' => 'Disbursement create shorthand'],
-            ['permissionname' => 'disbursement.edit', 'permissiondescription' => 'Disbursement edit shorthand'],
         ];
 
         foreach ($shorthand as $perm) {

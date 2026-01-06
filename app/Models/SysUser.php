@@ -228,6 +228,50 @@ class SysUser extends Authenticatable
     }
 
     /**
+     * Get the module categories assigned directly to the user.
+     */
+    public function moduleCategories()
+    {
+        return $this->belongsToMany(ModuleCategory::class, 'sys_usermodulecategorytb', 'userid', 'modulecategoryid');
+    }
+
+    /**
+     * Check if user has access to a specific category.
+     */
+    public function hasCategoryAccess($category)
+    {
+        // Check direct category assignment
+        if (is_string($category)) {
+            $hasDirectAccess = $this->moduleCategories()->where('modulecategory', $category)->exists();
+        } else {
+            $hasDirectAccess = $this->moduleCategories()->where('id', $category->id ?? $category)->exists();
+        }
+        
+        if ($hasDirectAccess) {
+            return true;
+        }
+        
+        // Check through roles -> permissions -> modules -> categories
+        return $this->roles()->whereHas('permissions', function($query) use ($category) {
+            $query->whereHas('moduleCategory', function($subQuery) use ($category) {
+                if (is_string($category)) {
+                    $subQuery->where('modulecategory', $category);
+                } else {
+                    $subQuery->where('id', $category->id ?? $category);
+                }
+            })->orWhereHas('module', function($subQuery) use ($category) {
+                $subQuery->whereHas('moduleCategory', function($catQuery) use ($category) {
+                    if (is_string($category)) {
+                        $catQuery->where('modulecategory', $category);
+                    } else {
+                        $catQuery->where('id', $category->id ?? $category);
+                    }
+                });
+            });
+        })->exists();
+    }
+
+    /**
      * Check if user has a specific role.
      */
     public function hasRole($role)
@@ -311,5 +355,7 @@ class SysUser extends Authenticatable
     {
         \Cache::forget("user_permissions_{$this->id}");
         \Cache::forget("user_permissions_objects_{$this->id}");
+        // Also clear Inertia shared props cache
+        \Cache::forget("inertia_user_data_{$this->id}");
     }
 }

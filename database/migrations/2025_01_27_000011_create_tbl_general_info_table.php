@@ -22,6 +22,9 @@ return new class extends Migration
             // General Information
             $table->string('company', 255)->nullable();
             $table->string('invoice_name', 255)->nullable();
+            $table->string('bill_to_party', 255)->nullable();
+            $table->string('branch_name', 255)->nullable();
+            $table->string('bp_code', 100)->nullable();
             $table->string('business_style', 255)->nullable();
             $table->string('tin', 50)->nullable();
             $table->text('opening_hours')->nullable();

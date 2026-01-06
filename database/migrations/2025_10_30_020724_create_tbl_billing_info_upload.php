@@ -15,12 +15,13 @@ return new class extends Migration
             $table->id();
             $table->string('file_name');
             $table->string('file_path');
-            $table->string('customer_code', 50);
+            $table->string('customer_code', 50)->nullable();
             $table->unsignedBigInteger('company_id')->nullable();
             $table->unsignedBigInteger('uploaded_by')->nullable();
             $table->enum('upload_status', ['pending', 'processing', 'completed', 'failed'])->default('pending');
             $table->integer('records_count')->default(0);
             $table->text('error_message')->nullable();
+            $table->text('warning_message')->nullable();
             $table->timestamps();
             
             $table->index('customer_code');

@@ -325,10 +325,11 @@ export default function UserManagement({ auth, users = [], companies = [], userL
         }
     };
 
-    // Refresh data from server
+    // Refresh data from server - using partial reload for better performance
     const refreshData = () => {
         setIsRefreshing(true);
         router.reload({
+            only: ['users', 'companies', 'userLevels', 'userGroups', 'roles'], // Only reload specific props
             onFinish: () => {
                 setIsRefreshing(false);
             }

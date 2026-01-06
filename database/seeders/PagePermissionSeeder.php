@@ -26,8 +26,18 @@ class PagePermissionSeeder extends Seeder
     {
         $now = now();
 
-        // Fetch only existing modules from the database
-        $modules = Module::with('moduleCategory')->where('statid', 1)->get();
+                // Get active module categories, excluding excluded ones
+                $excludedCategories = \App\Services\RolePermissionService::getExcludedCategories();
+                $activeCategories = ModuleCategory::where('statid', 1)
+                    ->whereNotIn('modulecategory', $excludedCategories)
+                    ->pluck('id')
+                    ->toArray();
+
+        // Fetch only existing modules from active categories
+        $modules = Module::with('moduleCategory')
+            ->where('statid', 1)
+            ->whereIn('modulecategoryid', $activeCategories)
+            ->get();
 
         if ($modules->isEmpty()) {
             $this->command->warn('No modules found in database. Please run ModuleSeeder first.');
@@ -41,8 +51,8 @@ class PagePermissionSeeder extends Seeder
         // Create permissions only for existing modules
         $this->command->info('Creating permissions for ' . $modules->count() . ' modules...');
         
-        // Special handling for Orders category modules with specific descriptions
-        $ordersModulePermissions = [
+        // Special handling for Order category modules with specific descriptions
+        $orderModulePermissions = [
             'Customer Approval' => [
                 'Create' => 'Approval of Customer Request',
                 'View' => 'Display of Customer Request',
@@ -67,14 +77,17 @@ class PagePermissionSeeder extends Seeder
             $this->command->info("Creating permissions for module: {$module->modulename}");
             
             // Check if this module needs special permission descriptions
-            $hasSpecialPermissions = isset($ordersModulePermissions[$module->modulename]);
+            // Check if module belongs to Order category
+            $isOrderCategory = $module->moduleCategory && 
+                               in_array($module->moduleCategory->modulecategory, ['Order', 'Orders']);
+            $hasSpecialPermissions = isset($orderModulePermissions[$module->modulename]);
             
             foreach ($standardActions as $action) {
                 if ($hasSpecialPermissions) {
-                    // Use special descriptions and set moduleid to null for Orders modules
+                    // Use special descriptions and set moduleid to null for Order category modules
                     $perm = $this->createPermission([
                         'permissionname' => $module->modulename.' - '.$action,
-                        'permissiondescription' => $ordersModulePermissions[$module->modulename][$action],
+                        'permissiondescription' => $orderModulePermissions[$module->modulename][$action],
                         'moduleid' => null,
                         'statid' => 1,
                         'datecreated' => '2025-10-30 02:26:40',
@@ -95,38 +108,13 @@ class PagePermissionSeeder extends Seeder
             }
         }
 
-        // 2) Management pages explicit slugs (UI checks & routes use these)
-        $management = [
-            // Role Management
-            'role-management-view' => 'View role management page',
-            'role-management-create' => 'Create new roles',
-            'role-management-edit' => 'Edit existing roles',
-            'role-management-delete' => 'Delete roles',
-            // Permission Management
-            'permission-management-view' => 'View permission management page',
-            'permission-management-create' => 'Create permissions',
-            'permission-management-edit' => 'Edit permissions',
-            'permission-management-delete' => 'Delete permissions',
-            // User Role Management
-            'user-role-view' => 'View user role assignments',
-            'user-role-create' => 'Assign roles to users',
-            'user-role-edit' => 'Edit user role assignments',
-            'user-role-delete' => 'Remove user role assignments',
-            // User Management
-            'user-management-view' => 'View user management',
-            'user-management-create' => 'Create users',
-            'user-management-edit' => 'Edit users',
-            'user-management-delete' => 'Delete users',
-            // Customers (pages exist in repo)
+        // 2) Only create customers shorthand permissions (all management and disbursement permissions removed)
+        $shorthand = [
             'customers.view' => 'Customers view shorthand',
             'customers.create' => 'Customers create shorthand',
-            // Disbursement shorthand used by routes/guards
-            'disbursement.view' => 'Disbursement view shorthand',
-            'disbursement.create' => 'Disbursement create shorthand',
-            'disbursement.edit' => 'Disbursement edit shorthand',
         ];
 
-        foreach ($management as $name => $desc) {
+        foreach ($shorthand as $name => $desc) {
             $perm = $this->createPermission([
                 'permissionname' => $name,
                 'permissiondescription' => $desc,

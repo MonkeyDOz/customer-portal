@@ -17,6 +17,7 @@ return new class extends Migration
             $table->string('customer_name', 255)->nullable();
             $table->string('username', 150)->nullable()->unique();
             $table->string('password', 255)->nullable();
+            $table->text('temporary_password')->nullable();
             $table->unsignedInteger('status_id')->nullable()->default(1);
             $table->string('session_token_code', 150)->nullable();
             $table->unsignedInteger('user_group_id')->nullable();

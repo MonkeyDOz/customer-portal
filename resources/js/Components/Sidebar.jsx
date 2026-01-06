@@ -22,6 +22,8 @@ import {
   DollarSign,
   Package,
   ShoppingCart,
+  ShoppingBag,
+  Truck,
   Box,
   Megaphone,
   HelpCircle,
@@ -38,7 +40,6 @@ import {
   CreditCard,
   Wallet,
   Store,
-  Truck,
   Archive,
   Folder,
   Database,
@@ -114,8 +115,6 @@ const Sidebar = memo(function Sidebar({ user }) {
       'billing info': Info,
       'client registration': Building2,
       'user management': Users,
-      'user account': User,
-      'user access management': Shield,
       'user roles': Users,
       'role management': Key,
       
@@ -206,7 +205,6 @@ const Sidebar = memo(function Sidebar({ user }) {
       ShoppingCart,
       Box,
       Store,
-      Truck,
       
       // Communication
       Megaphone,
@@ -275,8 +273,18 @@ const Sidebar = memo(function Sidebar({ user }) {
     const name = categoryName.toLowerCase().trim()
     
     const categoryIconMap = {
-      // Main categories
+      // Active categories
       'dashboard': LayoutDashboard,
+      'customer': Users,
+      'order': ShoppingCart,
+      'standard order': ShoppingCart,
+      'sales agent': TrendingUp,
+      'account receivable': DollarSign,
+      'logistic': Truck,
+      'purchase request': FileText,
+      'purchase order': ShoppingBag,
+      'user settings': Settings,
+      // Inactive categories (for backward compatibility)
       'customers': Users,
       'customer portal': Users,
       'orders': ShoppingCart,
@@ -295,8 +303,10 @@ const Sidebar = memo(function Sidebar({ user }) {
       'user access management': Shield,
       'permission management': Lock,
       'client': Building2,
+      'client settings': Building2,
       'services': Settings,
-      'user account': User,
+      'service manager': Settings,
+      'admin panel': Settings,
       'general': Circle
     }
     

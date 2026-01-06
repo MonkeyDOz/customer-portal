@@ -36,4 +36,12 @@ class ModuleCategory extends Model
     {
         return $this->hasMany(Module::class, 'modulecategoryid');
     }
+
+    /**
+     * Get the users that have direct access to this category.
+     */
+    public function users()
+    {
+        return $this->belongsToMany(SysUser::class, 'sys_usermodulecategorytb', 'modulecategoryid', 'userid');
+    }
 }

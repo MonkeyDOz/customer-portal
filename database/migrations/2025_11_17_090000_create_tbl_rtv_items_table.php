@@ -14,7 +14,7 @@ return new class extends Migration
     {
         Schema::create('tbl_rtv_items', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('rtv_id');
+            $table->string('rtv_id', 50);
 
             $table->string('article_num', 100)->nullable();
             $table->string('article_description', 500)->nullable();
@@ -29,7 +29,7 @@ return new class extends Migration
             $table->index('article_num');
 
             $table->foreign('rtv_id')
-                ->references('id')
+                ->references('doc_num')
                 ->on('tbl_rtv')
                 ->onDelete('cascade');
         });

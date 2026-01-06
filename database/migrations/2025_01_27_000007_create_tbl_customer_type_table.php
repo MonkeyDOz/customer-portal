@@ -20,9 +20,8 @@ return new class extends Migration
         });
 
         DB::table('tbl_customer_type')->insert([
-            ['id' => 1, 'customer_type_code' => 'CSTMR-01', 'customer_type_name' => 'RESELLER', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => 2, 'customer_type_code' => 'CSTMR-02', 'customer_type_name' => 'SOLE PROPRIETOR', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => 3, 'customer_type_code' => 'CSTMR-03', 'customer_type_name' => 'PARTNERSHIP OR CORPORATION', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 1, 'customer_type_code' => 'CSTMR-01', 'customer_type_name' => 'OUTRIGHT', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 2, 'customer_type_code' => 'CSTMR-02', 'customer_type_name' => 'CONSIGNMENT', 'created_at' => now(), 'updated_at' => now()],
         ]);
     }
 

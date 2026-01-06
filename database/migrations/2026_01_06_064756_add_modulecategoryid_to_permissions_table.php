@@ -11,8 +11,8 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('tbl_billing_info_upload', function (Blueprint $table) {
-            $table->text('warning_message')->nullable()->after('error_message');
+        Schema::table('sys_permissiontb', function (Blueprint $table) {
+            $table->integer('modulecategoryid')->nullable()->after('moduleid');
         });
     }
 
@@ -21,8 +21,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('tbl_billing_info_upload', function (Blueprint $table) {
-            $table->dropColumn('warning_message');
+        Schema::table('sys_permissiontb', function (Blueprint $table) {
+            $table->dropColumn('modulecategoryid');
         });
     }
 };

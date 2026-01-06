@@ -15,7 +15,7 @@ return new class extends Migration
 		Schema::create('tbl_customer_documents', function (Blueprint $table) {
 			$table->id(); // BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY
 
-			$table->string('doc_id', 50)->nullable();
+			$table->string('doc_id', 50)->unique();
 			$table->string('doc_id_parent', 50)->nullable();
 			$table->string('batch_id', 50)->nullable();
 

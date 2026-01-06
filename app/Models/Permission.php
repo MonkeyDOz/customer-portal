@@ -17,6 +17,7 @@ class Permission extends Model
         'permissionname',
         'permissiondescription',
         'moduleid',
+        'modulecategoryid',
         'statid',
         'datecreated',
         'createdby_userid',
@@ -26,6 +27,7 @@ class Permission extends Model
         'datecreated' => 'datetime',
         'statid' => 'integer',
         'moduleid' => 'integer',
+        'modulecategoryid' => 'integer',
         'createdby_userid' => 'integer',
     ];
 
@@ -35,6 +37,14 @@ class Permission extends Model
     public function module()
     {
         return $this->belongsTo(Module::class, 'moduleid');
+    }
+
+    /**
+     * Get the module category that owns the permission.
+     */
+    public function moduleCategory()
+    {
+        return $this->belongsTo(ModuleCategory::class, 'modulecategoryid');
     }
 
     /**

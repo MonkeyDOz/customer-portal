@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->string('permissionname', 100)->unique();
             $table->string('permissiondescription', 255)->nullable();
-            $table->integer('moduleid');
+            $table->integer('moduleid')->nullable();
             $table->integer('statid')->default(1);
             $table->datetime('datecreated')->useCurrent();
             $table->integer('createdby_userid');

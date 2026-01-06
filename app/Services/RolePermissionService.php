@@ -19,6 +19,21 @@ class RolePermissionService
     const SHORT_CACHE_DURATION = 300; // 5 minutes
 
     /**
+     * Get list of excluded categories that should never be shown
+     */
+    public static function getExcludedCategories(): array
+    {
+        return [
+            'Helpdesk',
+            'Client Settings',
+            'Service Manager',
+            'Admin Panel',
+            'Inventory',
+            'Disbursement',
+        ];
+    }
+
+    /**
      * Get all roles with optimized loading
      */
     public function getAllRoles($withPermissions = false, $withUserCount = false)
@@ -58,15 +73,37 @@ class RolePermissionService
         $cacheKey = 'permissions_' . md5(implode(',', $excludeModuleIds) . '_' . implode(',', $excludeCategoryIds));
         
         return Cache::remember($cacheKey, self::CACHE_DURATION, function () use ($excludeModuleIds, $excludeCategoryIds) {
-            $query = Permission::with('module.moduleCategory');
+            $excludedCategories = self::getExcludedCategories();
+            $excludedCategoryIds = ModuleCategory::whereIn('modulecategory', $excludedCategories)->pluck('id')->toArray();
+            
+            $query = Permission::with(['module.moduleCategory', 'moduleCategory'])
+                ->where(function($q) use ($excludedCategoryIds) {
+                    // Exclude permissions from excluded categories
+                    $q->whereHas('moduleCategory', function($subQ) use ($excludedCategoryIds) {
+                        $subQ->whereNotIn('id', $excludedCategoryIds);
+                    })->orWhereNull('modulecategoryid')->where(function($subQ) use ($excludedCategoryIds) {
+                        // Also exclude permissions from modules in excluded categories
+                        $subQ->whereHas('module', function($moduleQ) use ($excludedCategoryIds) {
+                            $moduleQ->whereNotIn('modulecategoryid', $excludedCategoryIds);
+                        })->orWhereNull('moduleid');
+                    });
+                });
             
             if (!empty($excludeModuleIds)) {
-                $query->whereNotIn('moduleid', $excludeModuleIds);
+                $query->where(function($q) use ($excludeModuleIds) {
+                    $q->whereNotIn('moduleid', $excludeModuleIds)
+                      ->orWhereNull('moduleid');
+                });
             }
             
             if (!empty($excludeCategoryIds)) {
-                $query->whereHas('module', function($q) use ($excludeCategoryIds) {
-                    $q->whereNotIn('modulecategoryid', $excludeCategoryIds);
+                $query->where(function($q) use ($excludeCategoryIds) {
+                    $q->whereHas('module', function($subQ) use ($excludeCategoryIds) {
+                        $subQ->whereNotIn('modulecategoryid', $excludeCategoryIds);
+                    })->orWhere(function($subQ) use ($excludeCategoryIds) {
+                        $subQ->whereNotIn('modulecategoryid', $excludeCategoryIds)
+                             ->whereNull('moduleid');
+                    });
                 });
             }
             
@@ -105,7 +142,8 @@ class RolePermissionService
         $cacheKey = 'module_categories_' . md5(implode(',', $excludeIds));
         
         return Cache::remember($cacheKey, self::CACHE_DURATION, function () use ($excludeIds) {
-            $query = ModuleCategory::query();
+            $excludedCategories = self::getExcludedCategories();
+            $query = ModuleCategory::whereNotIn('modulecategory', $excludedCategories);
             
             if (!empty($excludeIds)) {
                 $query->whereNotIn('id', $excludeIds);
@@ -251,10 +289,17 @@ class RolePermissionService
     public function getMenuModules()
     {
         return Cache::remember('menu_modules', 600, function() {
+            // Get active module categories, excluding the excluded ones
+            $excludedCategories = self::getExcludedCategories();
+            $activeCategoryIds = ModuleCategory::where('statid', 1)
+                ->whereNotIn('modulecategory', $excludedCategories)
+                ->pluck('id')
+                ->toArray();
+            
+            // Only return modules from active categories (excluding excluded ones)
             return Module::with('moduleCategory')
                 ->where('statid', 1)
-                ->whereNotIn('id', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-                ->whereNotIn('modulecategoryid', [1, 2, 3, 4, 5])
+                ->whereIn('modulecategoryid', $activeCategoryIds)
                 ->orderBy('moduleorderno')
                 ->get();
         });

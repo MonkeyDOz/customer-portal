@@ -33,37 +33,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 // Backoffice / web user
-                'user' => $webUser ? [
-                    'id' => $webUser->id,
-                    'name' => $webUser->display_name,
-                    'email' => $webUser->email,
-                    'username' => $webUser->username,
-                    'user_firstname' => $webUser->user_firstname,
-                    'user_lastname' => $webUser->user_lastname,
-                    'full_name' => $webUser->full_name,
-                    'display_name' => $webUser->display_name,
-                    'emailadd' => $webUser->emailadd,
-                    'photo' => $webUser->photo,
-                    'status' => $webUser->status,
-                    'user_status' => $webUser->user_status,
-                    'user_levelid' => $webUser->user_levelid,
-                    'user_groupid' => $webUser->user_groupid,
-                    'companyid' => $webUser->companyid,
-                    'roles' => $webUser->roles()->select('sys_rolestb.id', 'sys_rolestb.rolename')->get()->map(function($role) {
-                        return [
-                            'id' => $role->id,
-                            'name' => $role->rolename,
-                            'rolename' => $role->rolename,
-                        ];
-                    }),
-                    'permissions' => $webUser->getPermissions()->map(function($permission) {
-                        return [
-                            'id' => $permission->id,
-                            'permissionname' => $permission->permissionname,
-                            'permissiondescription' => $permission->permissiondescription,
-                        ];
-                    }),
-                ] : null,
+                'user' => $webUser ? $this->getUserData($webUser) : null,
                 // Customer portal user
                 'customer' => $customer ? [
                     'id' => $customer->id,
@@ -84,6 +54,56 @@ class HandleInertiaRequests extends Middleware
             'clear_sidebar_cache' => fn () => $request->session()->pull('clear_sidebar_cache', false),
             'url' => $request->url(),
         ];
+    }
+
+    /**
+     * Get optimized user data with cached roles and permissions.
+     * This prevents N+1 queries on every page load.
+     */
+    protected function getUserData($webUser): array
+    {
+        // Cache key for user roles and permissions
+        $cacheKey = "inertia_user_data_{$webUser->id}";
+        
+        return \Cache::remember($cacheKey, 300, function () use ($webUser) {
+            // Eager load roles to prevent N+1 queries
+            $webUser->loadMissing('roles');
+            
+            // Get permissions (already cached in getPermissions method)
+            $permissions = $webUser->getPermissions();
+            
+            return [
+                'id' => $webUser->id,
+                'name' => $webUser->display_name,
+                'email' => $webUser->email,
+                'username' => $webUser->username,
+                'user_firstname' => $webUser->user_firstname,
+                'user_lastname' => $webUser->user_lastname,
+                'full_name' => $webUser->full_name,
+                'display_name' => $webUser->display_name,
+                'emailadd' => $webUser->emailadd,
+                'photo' => $webUser->photo,
+                'status' => $webUser->status,
+                'user_status' => $webUser->user_status,
+                'user_levelid' => $webUser->user_levelid,
+                'user_groupid' => $webUser->user_groupid,
+                'companyid' => $webUser->companyid,
+                'roles' => $webUser->roles->map(function($role) {
+                    return [
+                        'id' => $role->id,
+                        'name' => $role->rolename,
+                        'rolename' => $role->rolename,
+                    ];
+                })->values(),
+                'permissions' => $permissions->map(function($permission) {
+                    return [
+                        'id' => $permission->id,
+                        'permissionname' => $permission->permissionname,
+                        'permissiondescription' => $permission->permissiondescription,
+                    ];
+                })->values(),
+            ];
+        });
     }
 
     /**

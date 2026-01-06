@@ -13,6 +13,14 @@ export default function PermissionGuard({
 }) {
   const { props } = usePage()
   const userPermissionsRaw = props.auth?.user?.permissions || []
+  const userRoles = props.auth?.user?.roles || []
+  
+  // Check if user has Administrator role
+  const isAdministrator = useMemo(() => {
+    if (!userRoles || userRoles.length === 0) return false
+    const roleNames = userRoles.map(r => typeof r === 'string' ? r : r?.rolename || r?.name)
+    return roleNames.some(name => name?.toLowerCase() === 'administrator')
+  }, [userRoles])
 
   const buildVariants = (name) => {
     const n = String(name || '').toLowerCase()
@@ -22,6 +30,11 @@ export default function PermissionGuard({
   }
 
   const hasPermission = useMemo(() => {
+    // Always allow Administrators
+    if (isAdministrator) {
+      return true
+    }
+    
     if (!permissions || permissions.length === 0) {
       return true
     }
@@ -47,7 +60,7 @@ export default function PermissionGuard({
     })
 
     return targets.some(v => userVariantSet.has(v))
-  }, [permissions, userPermissionsRaw, requireAll])
+  }, [permissions, userPermissionsRaw, requireAll, isAdministrator])
 
   if (!hasPermission) {
     return fallback

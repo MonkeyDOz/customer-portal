@@ -25,8 +25,6 @@ class SysRolePermissionSeeder extends Seeder
                 'permissionid' => $permissionId,
                 'datecreated' => now(),
                 'createdby_userid' => 1,
-                'created_at' => now(),
-                'updated_at' => now(),
             ];
         }
         

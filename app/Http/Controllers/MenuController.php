@@ -70,13 +70,25 @@ class MenuController extends Controller
                     $path = '/'.$path;
                 }
 
+                // Ensure category is loaded and use proper category name
+                $categoryName = 'General'; // Default fallback
+                if ($module->moduleCategory) {
+                    $categoryName = $module->moduleCategory->modulecategory;
+                } elseif ($module->modulecategoryid) {
+                    // If relationship not loaded, fetch category directly
+                    $category = ModuleCategory::find($module->modulecategoryid);
+                    if ($category) {
+                        $categoryName = $category->modulecategory;
+                    }
+                }
+                
                 $menuItem = [
                     'name' => $module->modulename,
                     'href' => $path,
                     'icon' => $this->getModuleIcon($module->modulename),
                     'permission' => $viewPermission,
                     'always_visible' => false,
-                    'category' => $module->moduleCategory->modulecategory ?? 'General'
+                    'category' => $categoryName
                 ];
                 
                 $dynamicMenuItems[] = $menuItem;
@@ -93,6 +105,40 @@ class MenuController extends Controller
             }
             $groupedMenuItems[$category][] = $item;
         }
+        
+        // Excluded categories that should never be shown
+        $excludedCategories = \App\Services\RolePermissionService::getExcludedCategories();
+        
+        // Filter out excluded categories from grouped menu items
+        $groupedMenuItems = array_filter($groupedMenuItems, function($key) use ($excludedCategories) {
+            return !in_array($key, $excludedCategories);
+        }, ARRAY_FILTER_USE_KEY);
+        
+        // Define category display order (active categories first)
+        $categoryOrder = [
+            'Dashboard' => 1,
+            'Customer' => 2,
+            'Order' => 3,
+            'Standard Order' => 4,
+            'Sales Agent' => 5,
+            'Account Receivable' => 6,
+            'Logistic' => 7,
+            'Purchase Request' => 8,
+            'Purchase Order' => 9,
+            'User Settings' => 10,
+        ];
+        
+        // Sort categories by defined order, then alphabetically for others
+        uksort($groupedMenuItems, function($a, $b) use ($categoryOrder) {
+            $orderA = $categoryOrder[$a] ?? 999;
+            $orderB = $categoryOrder[$b] ?? 999;
+            
+            if ($orderA !== $orderB) {
+                return $orderA <=> $orderB;
+            }
+            
+            return strcasecmp($a, $b);
+        });
 
         $menuData = [
             'static_items' => $staticMenuItems,

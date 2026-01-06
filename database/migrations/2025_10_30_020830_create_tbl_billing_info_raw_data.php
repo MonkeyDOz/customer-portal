@@ -15,8 +15,18 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('billing_info_upload_id');
             $table->string('document_number', 100)->nullable();
+            $table->string('company_code', 50)->nullable();
+            $table->string('document_type', 50)->nullable();
+            $table->string('special_gl_ind', 50)->nullable();
             $table->string('sales_invoice_number', 100)->nullable();
             $table->date('document_date')->nullable();
+            $table->date('posting_date')->nullable();
+            $table->text('document_header_text')->nullable();
+            $table->text('text')->nullable();
+            $table->string('business_place', 50)->nullable();
+            $table->string('fiscal_year', 10)->nullable();
+            $table->string('posting_period', 10)->nullable();
+            $table->string('profit_center', 50)->nullable();
             $table->date('due_date')->nullable();
             $table->decimal('amount', 15, 2)->default(0);
             $table->string('currency', 10)->default('PHP');

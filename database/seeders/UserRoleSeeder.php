@@ -28,8 +28,6 @@ class UserRoleSeeder extends Seeder
                 'roleid' => 1,
                 'datecreated' => now(),
                 'createdby_userid' => 1,
-                'created_at' => now(),
-                'updated_at' => now(),
             ];
         }
         
