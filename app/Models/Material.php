@@ -18,5 +18,6 @@ class Material extends Model
         'material_name',
         'type',
         'company',
+        'price',
     ];
 }

@@ -8,17 +8,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/Components/ui/table"
-import { 
-  Plus, 
+import {
+  Plus,
   Eye,
   FileText,
   Search,
   Download,
-  ArrowUpDown
+  ArrowUpDown,
+  CheckCircle
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
-import { useState, useMemo } from 'react'
-import { router } from '@inertiajs/react'
+import { useState, useMemo, useEffect } from 'react'
+import { router, usePage } from '@inertiajs/react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog'
 
 const sampleSOs = [
   {
@@ -55,11 +57,22 @@ const sampleSOs = [
 
 export default function SO({ auth, sos, pagination }) {
   const { theme } = useTheme()
-  const [activeTab, setActiveTab] = useState('all')
+  const { flash } = usePage().props
+  const [activeTab, setActiveTab] = useState('SO ALL')
   const [searchTerm, setSearchTerm] = useState('')
   const [sortField, setSortField] = useState('date_created')
   const [sortDirection, setSortDirection] = useState('desc')
+  const [showSuccessModal, setShowSuccessModal] = useState(false)
+  const [successMessage, setSuccessMessage] = useState('')
   const orders = sos || sampleSOs
+
+  // Check for flash success messages on component mount
+  useEffect(() => {
+    if (flash?.success) {
+      setSuccessMessage(flash.success)
+      setShowSuccessModal(true)
+    }
+  }, [flash])
 
   const normalizeStatus = (status) => {
     const raw = (status || '').toString().trim().toUpperCase()
@@ -79,8 +92,8 @@ export default function SO({ auth, sos, pagination }) {
     // Map status_id to display names for SO page
     if (so.status_id != null) {
       switch (parseInt(so.status_id)) {
-        case 3: return 'APPROVED OS'
-        case 4: return 'CONVERTED TO SO'
+        case 3: return 'ORDER SLIPS'
+        case 4: return 'STANDARD ORDERS'
         case 5: return 'CANCELLED'
         default: return 'PENDING'
       }
@@ -90,30 +103,56 @@ export default function SO({ auth, sos, pagination }) {
 
   const statusTabs = useMemo(() => {
     return [
-      { key: 'all', label: 'ALL', count: 0 },
-      { key: 'APPROVED OS', label: 'APPROVED OS', count: 0 },
-      { key: 'CONVERTED TO SO', label: 'CONVERTED TO SO', count: 0 },
-      { key: 'CANCELLED', label: 'CANCELLED', count: 0 }
+      { key: 'ORDERSLIPS', label: 'ORDER SLIPS', count: 0 },
+      { key: 'SO ALL', label: 'SO ALL', count: 0 },
+      { key: 'SO NEW', label: 'SO NEW', count: 0 },
+      { key: 'SO APPROVED', label: 'SO APPROVED', count: 0 },
+      { key: 'SO CANCELLED', label: 'SO CANCELLED', count: 0 },
+      { key: 'SO REJECTED', label: 'SO REJECTED', count: 0 }
     ]
   }, [])
 
   const tabCounts = useMemo(() => {
     if (!orders) return {}
-    
+
     const counts = {}
-    orders.forEach(so => {
+
+    // ORDERSLIPS: status_id === 3 (order slips)
+    counts['ORDERSLIPS'] = orders.filter(so => parseInt(so.status_id) === 3).length
+
+    // SO ALL: all sales orders (record_type === 'sales_order' || status_id !== 3)
+    counts['SO ALL'] = orders.filter(so => so.record_type === 'sales_order' || parseInt(so.status_id) !== 3).length
+
+    // SO NEW: status indicates 'NEW'
+    counts['SO NEW'] = orders.filter(so => {
       const status = getStatusDisplay(so)
-      counts[status] = (counts[status] || 0) + 1
-    })
-    
-    counts['all'] = orders.length
-    
+      return status === 'NEW' && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+    }).length
+
+    // SO APPROVED: status indicates 'APPROVED'
+    counts['SO APPROVED'] = orders.filter(so => {
+      const status = getStatusDisplay(so)
+      return status === 'APPROVED' && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+    }).length
+
+    // SO CANCELLED: status indicates 'CANCELLED' or status_id === 5
+    counts['SO CANCELLED'] = orders.filter(so => {
+      const status = getStatusDisplay(so)
+      return (status === 'CANCELLED' || parseInt(so.status_id) === 5) && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+    }).length
+
+    // SO REJECTED: status indicates 'REJECTED'
+    counts['SO REJECTED'] = orders.filter(so => {
+      const status = getStatusDisplay(so)
+      return status === 'REJECTED' && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+    }).length
+
     statusTabs.forEach(tab => {
       if (!counts[tab.key]) {
         counts[tab.key] = 0
       }
     })
-    
+
     return counts
   }, [orders, statusTabs])
 
@@ -151,11 +190,40 @@ export default function SO({ auth, sos, pagination }) {
 
   const filteredOrders = useMemo(() => {
     if (!orders) return []
-    
+
     let filtered = orders
 
-    if (activeTab !== 'all') {
-      filtered = filtered.filter(so => getStatusDisplay(so) === activeTab)
+    // Special handling for different tabs
+    if (activeTab === 'ORDERSLIPS') {
+      // Show only approved order slips (status_id = 3) - they serve as reference for SO creation
+      filtered = orders.filter(so => parseInt(so.status_id) === 3)
+    } else if (activeTab === 'SO ALL') {
+      // Show all sales orders from tbl_sales_orders (exclude order slips)
+      filtered = orders.filter(so => so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+    } else if (activeTab === 'SO NEW') {
+      // Show only new sales orders
+      filtered = orders.filter(so => {
+        const status = getStatusDisplay(so)
+        return status === 'NEW' && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+      })
+    } else if (activeTab === 'SO APPROVED') {
+      // Show only approved sales orders
+      filtered = orders.filter(so => {
+        const status = getStatusDisplay(so)
+        return status === 'APPROVED' && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+      })
+    } else if (activeTab === 'SO CANCELLED') {
+      // Show only cancelled sales orders
+      filtered = orders.filter(so => {
+        const status = getStatusDisplay(so)
+        return (status === 'CANCELLED' || parseInt(so.status_id) === 5) && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+      })
+    } else if (activeTab === 'SO REJECTED') {
+      // Show only rejected sales orders
+      filtered = orders.filter(so => {
+        const status = getStatusDisplay(so)
+        return status === 'REJECTED' && (so.record_type === 'sales_order' || parseInt(so.status_id) !== 3)
+      })
     }
 
     if (searchTerm) {
@@ -278,7 +346,7 @@ export default function SO({ auth, sos, pagination }) {
         border: 'border-green-200',
         dot: 'bg-green-500'
       },
-      'CONVERTED TO SO': {
+      'STANDARD ORDERS': {
         bg: 'bg-blue-100',
         text: 'text-blue-800',
         border: 'border-blue-200',
@@ -303,32 +371,28 @@ export default function SO({ auth, sos, pagination }) {
 
   const exportToCSV = () => {
     const headers = [
-      'Document #',
-      'BP Code',
-      'Customer Name',
-      'As Of Date',
-      'Records Count',
+      'Service Order',
+      'Sold-To Party Name',
+      'Ship-To Party Name',
+      'PO Number',
       'Status',
-      'Status ID',
-      'Date Created',
-      'Created By'
+      'Created By',
+      'Created At'
     ]
-    
+
     const csvContent = [
       headers.join(','),
       ...filteredOrders.map(so => [
-        so.doc_num || '',
-        so.customer_code || '',
-        so.customer_name || '',
-        so.as_of_date || '',
-        so.records_count || 0,
+        so.service_order || '',
+        so.sold_to_party_name || '',
+        so.ship_to_party_name || '',
+        so.po_number || '',
         getStatusDisplay(so),
-        so.status_id || '',
-        so.date_created || '',
-        formatCreatedBy(so) || ''
+        formatCreatedBy(so) || '',
+        so.date_created || ''
       ].map(field => `"${field}"`).join(','))
     ].join('\n')
-    
+
     const blob = new Blob([csvContent], { type: 'text/csv' })
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -338,16 +402,40 @@ export default function SO({ auth, sos, pagination }) {
     window.URL.revokeObjectURL(url)
   }
 
-  const headers = [
-    { key: 'doc_num', label: 'Document #', sortable: true },
-    { key: 'bp_code', label: 'BP Code', sortable: true },
-    { key: 'customer_name', label: 'Customer Name', sortable: true },
-    { key: 'as_of_date', label: 'As Of Date', sortable: true },
-    { key: 'status', label: 'Status', sortable: true },
-    { key: 'date_created', label: 'Date Created', sortable: true },
-    { key: 'created_by', label: 'Created By', sortable: true },
-    { key: 'actions', label: 'View', sortable: false }
-  ]
+  const headers = useMemo(() => {
+    // SO tabs use streamlined display
+    if (activeTab === 'SO ALL' || activeTab === 'SO NEW' || activeTab === 'SO APPROVED' || activeTab === 'SO CANCELLED' || activeTab === 'SO REJECTED') {
+      return [
+        { key: 'service_order', label: 'Service Order', sortable: true, align: 'text-left' },
+        { key: 'sold_to_party_name', label: 'sold_to_party_name', sortable: true, align: 'text-left' },
+        { key: 'ship_to_party_name', label: 'ship_to_party_name', sortable: true, align: 'text-left' },
+        { key: 'po_number', label: 'PO Number', sortable: true, align: 'text-left' },
+        { key: 'status', label: 'Status', sortable: true, align: 'text-left' },
+        { key: 'created_by', label: 'Created By', sortable: true, align: 'text-left' },
+        { key: 'created_at', label: 'Date Created', sortable: true, align: 'text-left' },
+        { key: 'actions', label: 'View', sortable: false, align: 'text-center' }
+      ]
+    }
+
+    // Default headers for ORDERSLIPS and other tabs
+    const defaultHeaders = [
+      { key: 'doc_num', label: 'Document #', sortable: true, align: 'text-left' },
+      { key: 'bp_code', label: 'BP Code', sortable: true, align: 'text-left' },
+      { key: 'customer_name', label: 'Customer Name', sortable: true, align: 'text-left' },
+      { key: 'as_of_date', label: 'As Of Date', sortable: true, align: 'text-left' },
+      { key: 'status', label: 'Status', sortable: true, align: 'text-left' },
+      { key: 'date_created', label: 'Date Created', sortable: true, align: 'text-left' },
+      { key: 'created_by', label: 'Created By', sortable: true, align: 'text-left' },
+      { key: 'actions', label: 'View', sortable: false, align: 'text-center' }
+    ]
+
+    // Remove BP Code and As Of Date columns for ORDERSLIPS tab
+    if (activeTab === 'ORDERSLIPS') {
+      return defaultHeaders.filter(header => header.key !== 'bp_code' && header.key !== 'as_of_date')
+    }
+
+    return defaultHeaders
+  }, [activeTab])
 
   return (
     <Layout auth={auth}>
@@ -358,7 +446,7 @@ export default function SO({ auth, sos, pagination }) {
         }`}>
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 lg:gap-0">
             <div className="space-y-2">
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">SO</h1>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Standard Order</h1>
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
               <Button 
@@ -476,29 +564,29 @@ export default function SO({ auth, sos, pagination }) {
           </div>
 
           {/* Orders Table */}
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto ${(activeTab === 'SO ALL' || activeTab === 'SO NEW' || activeTab === 'SO APPROVED' || activeTab === 'SO CANCELLED' || activeTab === 'SO REJECTED') ? 'max-h-96 overflow-y-auto' : ''}`}>
             <Table>
               <TableHeader>
                 <TableRow className={`transition-colors duration-200 ${
                   theme === 'dark' ? 'bg-slate-700/50' : 'bg-slate-50/50'
                 }`}>
                   {headers.filter(header => header.key !== 'actions').map((header) => (
-                    <TableHead 
+                    <TableHead
                       key={header.key}
-                      className={`font-semibold transition-colors duration-200 whitespace-nowrap ${
-                        header.sortable 
-                          ? 'cursor-pointer hover:bg-slate-100' 
+                      className={`font-semibold transition-colors duration-200 whitespace-nowrap ${header.align || 'text-left'} ${
+                        header.sortable
+                          ? 'cursor-pointer hover:bg-slate-100'
                           : ''
                       } ${
-                        theme === 'dark' 
-                          ? header.sortable 
-                            ? 'text-slate-200 hover:bg-slate-600' 
+                        theme === 'dark'
+                          ? header.sortable
+                            ? 'text-slate-200 hover:bg-slate-600'
                             : 'text-slate-200'
                           : 'text-slate-800'
                       }`}
                       onClick={header.sortable ? () => handleSort(header.key) : undefined}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className={`flex items-center gap-2 ${header.align === 'text-right' ? 'justify-end' : header.align === 'text-center' ? 'justify-center' : 'justify-start'}`}>
                         {header.label}
                         {header.sortable && (
                           <ArrowUpDown className="h-3 w-3" />
@@ -511,119 +599,258 @@ export default function SO({ auth, sos, pagination }) {
                       </div>
                     </TableHead>
                   ))}
-                  <TableHead className={`font-semibold transition-colors duration-200 whitespace-nowrap ${
+                  <TableHead className={`font-semibold transition-colors duration-200 whitespace-nowrap text-center ${
                     theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
-                  }`}>View</TableHead>
+                  }`}>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredOrders.map((so) => {
                   const statusDisplay = getStatusDisplay(so)
-                  
+
                   return (
-                    <TableRow key={so.id} className={`transition-colors ${
+                    <TableRow key={`${so.record_type}-${so.id}`} className={`transition-colors ${
                       theme === 'dark' ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50/50'
                     }`}>
-                      <TableCell className="font-medium whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <div className="h-2 w-2 bg-blue-500 rounded-full"></div>
-                          <span className={`transition-colors duration-200 ${
-                            theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
-                          }`}>{formatDocumentNumber(so.doc_num)}</span>
-                        </div>
-                      </TableCell>
+                      {(activeTab === 'SO ALL' || activeTab === 'SO NEW' || activeTab === 'SO APPROVED' || activeTab === 'SO CANCELLED' || activeTab === 'SO REJECTED') ? (
+                        // Streamlined display for SO tabs
+                        <>
+                          {/* Service Order */}
+                          <TableCell className="whitespace-nowrap">
+                            <span className={`transition-colors duration-200 ${
+                              theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                            }`}>{formatValue(so.service_order)}</span>
+                          </TableCell>
 
-                      <TableCell className="whitespace-nowrap">
-                        <span className={`transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
-                        }`}>{formatValue(so.customer_code)}</span>
-                      </TableCell>
+                          {/* Sold-To Party Name */}
+                          <TableCell className="whitespace-nowrap">
+                            <span className={`font-medium transition-colors duration-200 ${
+                              theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                            }`}>{formatValue(so.sold_to_party_name || so.customer_name)}</span>
+                          </TableCell>
 
-                      <TableCell className="whitespace-nowrap">
-                        <span className={`font-medium transition-colors duration-200 ${
-                          theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
-                        }`}>{formatValue(so.customer_name)}</span>
-                      </TableCell>
+                          {/* Ship-To Party Name */}
+                          <TableCell className="whitespace-nowrap">
+                            <span className={`transition-colors duration-200 ${
+                              theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                            }`}>{formatValue(so.ship_to_party_name || so.customer_name)}</span>
+                          </TableCell>
 
-                      <TableCell className={`text-sm transition-colors duration-200 whitespace-nowrap ${
-                        theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
-                      }`}>
-                        {formatDate(so.as_of_date)}
-                      </TableCell>
+                          {/* PO Number */}
+                          <TableCell className="whitespace-nowrap">
+                            <span className={`transition-colors duration-200 ${
+                              theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                            }`}>{formatValue(so.po_number)}</span>
+                          </TableCell>
 
-                      <TableCell>
-                        <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                          getStatusStyling(statusDisplay).bg
-                        } ${getStatusStyling(statusDisplay).text} border ${
-                          getStatusStyling(statusDisplay).border
-                        }`}>
-                          <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
-                            getStatusStyling(statusDisplay).dot
-                          }`}></div>
-                          {statusDisplay}
-                        </span>
-                      </TableCell>
-
-                      <TableCell className={`text-sm transition-colors duration-200 whitespace-nowrap ${
-                        theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
-                      }`}>
-                        <div className="flex flex-col">
-                          <span>{formatDate(so.date_created)}</span>
-                          {so.date_created && (
-                            <span className={`text-xs transition-colors duration-200 ${
-                              theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                          {/* Status */}
+                          <TableCell className="whitespace-nowrap">
+                            <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                              getStatusStyling(statusDisplay).bg
+                            } ${getStatusStyling(statusDisplay).text} border ${
+                              getStatusStyling(statusDisplay).border
                             }`}>
-                              {new Date(so.date_created).toLocaleTimeString('en-US', { 
-                                hour: '2-digit', 
-                                minute: '2-digit',
-                                hour12: true 
-                              })}
+                              <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
+                                getStatusStyling(statusDisplay).dot
+                              }`}></div>
+                              {statusDisplay}
                             </span>
-                          )}
-                        </div>
-                      </TableCell>
+                          </TableCell>
 
-                      <TableCell className="whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          {(() => {
-                            const createdByDisplay = formatCreatedBy(so)
-                            const initial = createdByDisplay && createdByDisplay !== '—' 
-                              ? createdByDisplay.charAt(0).toUpperCase() 
-                              : '?'
-                            return (
-                              <>
-                                <div className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-semibold transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 text-slate-200' 
-                                    : 'bg-slate-200 text-slate-700'
+                          {/* Created By */}
+                          <TableCell className="whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              {(() => {
+                                const createdByDisplay = formatCreatedBy(so)
+                                const initial = createdByDisplay && createdByDisplay !== '—'
+                                  ? createdByDisplay.charAt(0).toUpperCase()
+                                  : '?'
+                                return (
+                                  <>
+                                    <div className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-semibold transition-colors duration-200 ${
+                                      theme === 'dark'
+                                        ? 'bg-slate-700 text-slate-200'
+                                        : 'bg-slate-200 text-slate-700'
+                                    }`}>
+                                      {initial}
+                                    </div>
+                                    <span className={`font-medium transition-colors duration-200 ${
+                                      theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                                    }`}>
+                                      {createdByDisplay}
+                                    </span>
+                                  </>
+                                )
+                              })()}
+                            </div>
+                          </TableCell>
+
+                          {/* Date Created */}
+                          <TableCell className={`text-sm transition-colors duration-200 whitespace-nowrap ${
+                            theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                          }`}>
+                            <div className="flex flex-col items-start">
+                              <span>{formatDate(so.date_created)}</span>
+                              {so.date_created && (
+                                <span className={`text-xs transition-colors duration-200 ${
+                                  theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
                                 }`}>
-                                  {initial}
-                                </div>
-                                <span className={`font-medium transition-colors duration-200 ${
-                                  theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
-                                }`}>
-                                  {createdByDisplay}
+                                  {new Date(so.date_created).toLocaleTimeString('en-US', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: true
+                                  })}
                                 </span>
-                              </>
-                            )
-                          })()}
-                        </div>
-                      </TableCell>
+                              )}
+                            </div>
+                          </TableCell>
 
-                      <TableCell>
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          onClick={() => router.visit(`/SO/view/${so.id}`)}
-                          className={`h-8 w-8 p-0 rounded-lg transition-colors duration-200 ${
-                            theme === 'dark' 
-                              ? 'hover:bg-slate-700 text-slate-300 hover:text-slate-100' 
-                              : 'hover:bg-slate-100 text-slate-600 hover:text-slate-800'
-                          }`}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
+                          {/* Actions */}
+                          <TableCell className="whitespace-nowrap text-center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => router.visit(`/SO/view-standard-order/${so.id}`)}
+                              disabled={!sos || sos.length === 0} // Disable for sample data
+                              className={`h-8 w-8 p-0 rounded-lg transition-colors duration-200 ${
+                                (!sos || sos.length === 0)
+                                  ? 'opacity-50 cursor-not-allowed'
+                                  : theme === 'dark'
+                                    ? 'hover:bg-slate-700 text-slate-300 hover:text-slate-100'
+                                    : 'hover:bg-slate-100 text-slate-600 hover:text-slate-800'
+                              }`}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
+                        </>
+                      ) : (
+                        // Standard table display for other tabs
+                        <>
+                          {/* Document Number */}
+                          <TableCell className="font-medium whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <div className="h-2 w-2 bg-blue-500 rounded-full"></div>
+                              <span className={`transition-colors duration-200 ${
+                                theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                              }`}>{formatDocumentNumber(so.doc_num)}</span>
+                            </div>
+                          </TableCell>
+
+                          {/* BP Code - only show if not ORDERSLIPS tab */}
+                          {activeTab !== 'ORDERSLIPS' && (
+                            <TableCell className="whitespace-nowrap">
+                              <span className={`transition-colors duration-200 ${
+                                theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                              }`}>{formatValue(so.customer_code)}</span>
+                            </TableCell>
+                          )}
+
+                          {/* Customer Name */}
+                          <TableCell className="whitespace-nowrap">
+                            <span className={`font-medium transition-colors duration-200 ${
+                              theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                            }`}>{formatValue(so.customer_name)}</span>
+                          </TableCell>
+
+                          {/* As Of Date - only show if not ORDERSLIPS tab */}
+                          {activeTab !== 'ORDERSLIPS' && (
+                            <TableCell className={`text-sm transition-colors duration-200 whitespace-nowrap ${
+                              theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                            }`}>
+                              {formatDate(so.as_of_date)}
+                            </TableCell>
+                          )}
+
+                          {/* Status */}
+                          <TableCell className="whitespace-nowrap">
+                            <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                              getStatusStyling(statusDisplay).bg
+                            } ${getStatusStyling(statusDisplay).text} border ${
+                              getStatusStyling(statusDisplay).border
+                            }`}>
+                              <div className={`h-1.5 w-1.5 rounded-full mr-2 ${
+                                getStatusStyling(statusDisplay).dot
+                              }`}></div>
+                              {statusDisplay}
+                            </span>
+                          </TableCell>
+
+                          {/* Date Created */}
+                          <TableCell className={`text-sm transition-colors duration-200 whitespace-nowrap ${
+                            theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                          }`}>
+                            <div className="flex flex-col items-start">
+                              <span>{formatDate(so.date_created)}</span>
+                              {so.date_created && (
+                                <span className={`text-xs transition-colors duration-200 ${
+                                  theme === 'dark' ? 'text-slate-400' : 'text-slate-500'
+                                }`}>
+                                  {new Date(so.date_created).toLocaleTimeString('en-US', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: true
+                                  })}
+                                </span>
+                              )}
+                            </div>
+                          </TableCell>
+
+                          {/* Created By */}
+                          <TableCell className="whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              {(() => {
+                                const createdByDisplay = formatCreatedBy(so)
+                                const initial = createdByDisplay && createdByDisplay !== '—'
+                                  ? createdByDisplay.charAt(0).toUpperCase()
+                                  : '?'
+                                return (
+                                  <>
+                                    <div className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-semibold transition-colors duration-200 ${
+                                      theme === 'dark'
+                                        ? 'bg-slate-700 text-slate-200'
+                                        : 'bg-slate-200 text-slate-700'
+                                    }`}>
+                                      {initial}
+                                    </div>
+                                    <span className={`font-medium transition-colors duration-200 ${
+                                      theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                                    }`}>
+                                      {createdByDisplay}
+                                    </span>
+                                  </>
+                                )
+                              })()}
+                            </div>
+                          </TableCell>
+
+                          {/* Actions */}
+                          <TableCell className="whitespace-nowrap text-center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                // Navigate to OrderSlip conversion view for ORDERSLIPS tab, otherwise to SO view
+                                if (activeTab === 'ORDERSLIPS') {
+                                  router.visit(`/SO/view/${so.id}`)
+                                } else {
+                                  router.visit(`/SO/view-standard-order/${so.id}`)
+                                }
+                              }}
+                              disabled={!sos || sos.length === 0} // Disable for sample data
+                              className={`h-8 w-8 p-0 rounded-lg transition-colors duration-200 ${
+                                (!sos || sos.length === 0)
+                                  ? 'opacity-50 cursor-not-allowed'
+                                  : theme === 'dark'
+                                    ? 'hover:bg-slate-700 text-slate-300 hover:text-slate-100'
+                                    : 'hover:bg-slate-100 text-slate-600 hover:text-slate-800'
+                              }`}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
+                        </>
+                      )}
                     </TableRow>
                   )
                 })}
@@ -644,7 +871,7 @@ export default function SO({ auth, sos, pagination }) {
             <p className="text-slate-600 mb-6 max-w-md mx-auto">
               {searchTerm 
                 ? `No sales orders match your search for "${searchTerm}".`
-                : `No sales orders with ${statusTabs.find(tab => tab.key === activeTab)?.label.toLowerCase()} status found.`
+                : `No sales orders with selected status found.`
               }
             </p>
             {searchTerm && (
@@ -662,7 +889,56 @@ export default function SO({ auth, sos, pagination }) {
           </div>
         )}
       </div>
+
+      {/* Success Modal */}
+      <Dialog open={showSuccessModal} onOpenChange={setShowSuccessModal}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle className="h-5 w-5 text-green-500" />
+              Success!
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="flex items-center justify-center py-4">
+              <div className={`p-4 rounded-full ${
+                theme === 'dark'
+                  ? 'bg-green-900/20'
+                  : 'bg-green-100'
+              }`}>
+                <CheckCircle className="h-12 w-12 text-green-500" />
+              </div>
+            </div>
+            <div className="text-center space-y-2">
+              <p className={`text-base font-medium transition-colors duration-200 ${
+                theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+              }`}>
+                Operation Completed Successfully
+              </p>
+              <p className={`text-sm transition-colors duration-200 ${
+                theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+              }`}>
+                {successMessage}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+            <Button
+              type="button"
+              onClick={() => setShowSuccessModal(false)}
+              className={`transition-colors duration-200 ${
+                theme === 'dark'
+                  ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600'
+                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+              }`}
+            >
+              Close
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Layout>
   )
 }
-

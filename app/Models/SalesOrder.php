@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use App\Models\SysUser;
+use App\Models\CustomerStatus;
 
 class SalesOrder extends Model
 {
@@ -67,17 +69,17 @@ class SalesOrder extends Model
 
     public function status(): BelongsTo
     {
-        return $this->belongsTo(Status::class, 'status_id');
+        return $this->belongsTo(CustomerStatus::class, 'status_id');
     }
 
     public function converter(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'converted_by');
+        return $this->belongsTo(SysUser::class, 'converted_by');
     }
 
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(SysUser::class, 'created_by');
     }
 
     // Helper methods

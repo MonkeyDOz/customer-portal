@@ -20,30 +20,35 @@ class MaterialsTableSeeder extends Seeder
                 'material_name' => 'HOKEY POKEY 440ML X 1, PINT',
                 'type' => null,
                 'company' => 'B101',
+                'price' => 45.50,
             ],
             [
                 'material_code' => '10000000217',
                 'material_name' => 'CARMENS BEST IC SMORESTHEMERRIER440ML',
                 'type' => null,
                 'company' => 'B100',
+                'price' => 38.75,
             ],
             [
                 'material_code' => '10000000227',
                 'material_name' => 'HOLLYS FRESH WHOLE MILK 1L',
                 'type' => null,
                 'company' => 'B101',
+                'price' => 52.25,
             ],
             [
                 'material_code' => '10000000457',
                 'material_name' => 'CARMENS BEST KESONG PUTI 200G',
                 'type' => null,
                 'company' => 'B101',
+                'price' => 125.00,
             ],
             [
                 'material_code' => '10000000467',
                 'material_name' => 'CB WHOLE MILK 300ML',
                 'type' => null,
                 'company' => 'B101',
+                'price' => 28.50,
             ],
         ];
 

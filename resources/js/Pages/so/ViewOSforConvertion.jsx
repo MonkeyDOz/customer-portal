@@ -40,10 +40,84 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
   console.log('ViewOSforConvertion component mounted with orderSlip:', orderSlip)
   console.log('Calculated Net Value:', calculatedNetValue)
 
-  // Initialize dynamic net value calculation on component mount
+  // Function to calculate net value locally (fallback when API fails)
+  const calculateNetValueLocally = (items) => {
+    const basePrice = 15.00
+    const totalNetValue = items.reduce((total, item) => {
+      // Use the same calculation logic as the API method
+      const materialMultiplier = (() => {
+        const material = (item.material || '').toLowerCase()
+        switch (material) {
+          case 'premium': return 2.0
+          case 'standard': return 1.0
+          default: return 1.5
+        }
+      })()
+
+      const unitPrice = basePrice * materialMultiplier
+      const quantity = parseInt(item.order_quantity) || 0
+
+      return total + (quantity * unitPrice)
+    }, 0)
+
+    return totalNetValue.toFixed(2)
+  }
+
+  // Function to generate service order number
+  const generateServiceOrderNumber = async () => {
+    try {
+      const response = await fetch('/api/so/generate-service-order', {
+        method: 'GET',
+        headers: {
+          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
+        },
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        return data.service_order
+      } else {
+        // Fallback: generate locally with timestamp in YYYYMMDDHHMMSSmmmm format
+        const now = new Date()
+        const microseconds = Math.floor(performance.now() * 100).toString().slice(-4).padStart(4, '0')
+        const timestamp = now.getFullYear().toString() +
+                         (now.getMonth() + 1).toString().padStart(2, '0') +
+                         now.getDate().toString().padStart(2, '0') +
+                         now.getHours().toString().padStart(2, '0') +
+                         now.getMinutes().toString().padStart(2, '0') +
+                         now.getSeconds().toString().padStart(2, '0') +
+                         microseconds
+        return timestamp
+      }
+    } catch (error) {
+      console.error('Error generating service order number:', error)
+      // Fallback: generate locally with timestamp in YYYYMMDDHHMMSSmmmm format
+      const now = new Date()
+      const microseconds = Math.floor(performance.now() * 100).toString().slice(-4).padStart(4, '0')
+      const timestamp = now.getFullYear().toString() +
+                       (now.getMonth() + 1).toString().padStart(2, '0') +
+                       now.getDate().toString().padStart(2, '0') +
+                       now.getHours().toString().padStart(2, '0') +
+                       now.getMinutes().toString().padStart(2, '0') +
+                       now.getSeconds().toString().padStart(2, '0') +
+                       microseconds
+      return timestamp
+    }
+  }
+
+  // Initialize dynamic net value calculation and generate service order on component mount
   useEffect(() => {
-    setDynamicNetValue(calculatedNetValue || '0.00')
-    calculateDynamicNetValue()
+    const initializeForm = async () => {
+      setDynamicNetValue(calculatedNetValue || '0.00')
+
+      // Generate service order number
+      const generatedSO = await generateServiceOrderNumber()
+      handleInputChange('service_order', generatedSO)
+
+      calculateDynamicNetValue()
+    }
+
+    initializeForm()
   }, [])
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -55,7 +129,10 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
   const [isLoadingPartners, setIsLoadingPartners] = useState(false)
   const [requestedPaymentTerms, setRequestedPaymentTerms] = useState([])
   const [isLoadingPaymentTerms, setIsLoadingPaymentTerms] = useState(false)
+  const [materials, setMaterials] = useState([])
+  const [isLoadingMaterials, setIsLoadingMaterials] = useState(false)
   const [dynamicNetValue, setDynamicNetValue] = useState(calculatedNetValue || '0.00')
+
 
   // Initialize form data from order slip
   const initialFormData = {
@@ -86,11 +163,11 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
     // Items from order slip
     items: orderSlip?.items?.map((item, index) => ({
       item: String((index + 1) * 10),
-      material: item.article_num || '',
+      material: item.article_description || '',
       order_quantity: item.sales_order_qty?.toString() || '',
       unit: item.sales_order_uom || '',
       s: false,
-      description: item.article_description || '',
+      description: '',
       customer_material_numb: '',
       itca: '',
       dgip: '',
@@ -122,32 +199,79 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
   }
 
   const handleItemChange = (index, field, value) => {
+    // Ensure order_quantity is always an integer
+    const processedValue = field === 'order_quantity' ? parseInt(value) || 0 : value
+
     const newItems = [...formData.items]
-    newItems[index] = { ...newItems[index], [field]: value }
+    newItems[index] = { ...newItems[index], [field]: processedValue }
+
+    // Auto-populate description when material is selected
+    if (field === 'material' && value) {
+      const selectedMaterial = materials.find(m => m.material_name === value)
+      if (selectedMaterial) {
+        newItems[index].description = selectedMaterial.material_name
+      }
+    }
+
     setFormData(prev => ({ ...prev, items: newItems }))
 
-    // Trigger dynamic net value calculation when quantity changes (PHP courtesy)
-    if (field === 'order_quantity') {
+    // Trigger dynamic net value calculation when material or quantity changes (PHP courtesy)
+    if (field === 'order_quantity' || field === 'material') {
       calculateDynamicNetValue(newItems)
     }
   }
 
   // PHP courtesy: Calculate net value server-side dynamically
   const calculateDynamicNetValue = async (items = formData.items) => {
+    // Ensure all order_quantity values are integers for API validation
+    const sanitizedItems = items.map(item => ({
+      ...item,
+      order_quantity: item.order_quantity === '' || item.order_quantity === null || item.order_quantity === undefined
+        ? 0
+        : parseInt(item.order_quantity) || 0
+    }))
+
+    console.log('Sanitized items for API:', sanitizedItems)
     try {
+      console.log('Making API request to calculate net value with items:', items)
+
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+      console.log('CSRF Token present:', !!csrfToken)
+
       const response = await fetch('/api/so/calculate-net-value', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
+          'X-CSRF-TOKEN': csrfToken,
+          'Accept': 'application/json',
         },
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items: sanitizedItems }),
       })
+
+      console.log('Response status:', response.status, response.statusText)
+      console.log('Response headers:', Object.fromEntries(response.headers.entries()))
 
       if (response.ok) {
         const data = await response.json()
         setDynamicNetValue(data.net_value)
         console.log('Dynamic net value calculated:', data.net_value)
+      } else {
+        // Handle non-OK responses
+        const errorText = await response.text()
+        console.error('API Error Response:', {
+          status: response.status,
+          statusText: response.statusText,
+          url: response.url,
+          body: errorText.substring(0, 500) // First 500 chars of response
+        })
+
+        if (errorText.includes('<!DOCTYPE') || errorText.includes('<html')) {
+          console.error('Received HTML error page instead of JSON. Falling back to local calculation.')
+          // Fallback: calculate locally using the same logic as the API
+          const fallbackNetValue = calculateNetValueLocally(sanitizedItems)
+          setDynamicNetValue(fallbackNetValue)
+          console.log('Fallback net value calculated:', fallbackNetValue)
+        }
       }
     } catch (error) {
       console.error('Error calculating dynamic net value:', error)
@@ -277,11 +401,9 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
       // Submit form data using Inertia router
       console.log('About to call router.post with data:', soData)
       router.post('/SO/convert', soData, {
-        onSuccess: (response) => {
-          console.log('Order Slip converted to SO successfully!', response)
-          setErrorMessage('')
-          setIsSubmitting(false)
-          setShowSuccessModal(true)
+        onSuccess: () => {
+          console.log('Order Slip converted to SO successfully!')
+          // Note: Success modal will be shown on the SO page via flash message after redirect
         },
         onError: (errors) => {
           console.error('Validation errors:', errors)
@@ -353,8 +475,31 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
       }
     }
 
+    const fetchMaterials = async () => {
+      try {
+        setIsLoadingMaterials(true)
+        const response = await fetch('/api/materials')
+        const result = await response.json()
+
+        if (result.success) {
+          // Filter out duplicates based on material_name to ensure unique entries
+          const uniqueMaterials = result.data.filter((material, index, self) =>
+            index === self.findIndex(m => m.material_name === material.material_name)
+          )
+          setMaterials(uniqueMaterials)
+        } else {
+          console.error('Failed to fetch materials:', result.message)
+        }
+      } catch (error) {
+        console.error('Error fetching materials:', error)
+      } finally {
+        setIsLoadingMaterials(false)
+      }
+    }
+
     fetchBusinessPartners()
     fetchRequestedPaymentTerms()
+    fetchMaterials()
   }, [])
 
   const formatDate = (dateString) => {
@@ -398,7 +543,7 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
                 Back
               </Button>
               <div>
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Create Sales Order</h1>
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Create Standard Order</h1>
               </div>
             </div>
             <div className={`px-3 py-1 rounded-full text-sm font-medium ${
@@ -481,16 +626,16 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
                 <Label className={`transition-colors duration-200 ${
                   theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
                 }`}>
-                      SO
+                      SO <span className="text-xs text-slate-500">(Auto-generated)</span>
                 </Label>
                     <Input
                       value={formData.service_order}
-                      onChange={(e) => handleInputChange('service_order', e.target.value)}
-                      placeholder="SO number (auto-generated if empty)"
+                      readOnly
+                      placeholder="SO number (generating...)"
                       className={`transition-colors duration-200 ${
-                    theme === 'dark' 
-                      ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                      : 'bg-white border-slate-300'
+                    theme === 'dark'
+                      ? 'bg-slate-600 border-slate-500 text-slate-300 cursor-not-allowed'
+                      : 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
                       }`}
                     />
                   </div>
@@ -1080,18 +1225,51 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
                             />
                           </TableCell>
                           <TableCell>
-                            <div className="relative">
+                            <div className="flex">
                               <Input
                                 value={item.material}
                                 onChange={(e) => handleItemChange(index, 'material', e.target.value)}
-                                placeholder="Material"
-                                className={`pr-8 transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                                placeholder="Material description"
+                                className={`flex-1 min-w-64 rounded-r-none transition-colors duration-200 ${
+                                  theme === 'dark'
+                                    ? 'bg-slate-700 border-slate-600 text-slate-100'
                                     : 'bg-white border-slate-300'
                                 }`}
                               />
-                              <Search className="absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                              <Select
+                                value=""
+                                onValueChange={(value) => {
+                                  // Value is now the material_name directly
+                                  if (value) {
+                                    handleItemChange(index, 'material', value)
+                                  }
+                                }}
+                              >
+                                <SelectTrigger className={`w-8 rounded-l-none border-l-0 transition-colors duration-200 ${
+                                  theme === 'dark'
+                                    ? 'bg-slate-700 border-slate-600 text-slate-100 hover:bg-slate-600'
+                                    : 'bg-white border-slate-300 hover:bg-slate-50'
+                                }`}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {isLoadingMaterials ? (
+                                    <SelectItem value="loading" disabled>
+                                      Loading materials...
+                                    </SelectItem>
+                                  ) : materials.length > 0 ? (
+                                    materials.map((material, materialIndex) => (
+                                      <SelectItem key={materialIndex} value={material.material_name}>
+                                        {material.display_name}
+                                      </SelectItem>
+                                    ))
+                                  ) : (
+                                    <SelectItem value="none" disabled>
+                                      No materials available
+                                    </SelectItem>
+                                  )}
+                                </SelectContent>
+                              </Select>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -1099,6 +1277,8 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
                               type="number"
                               min="0"
                               step="1"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
                               value={item.order_quantity}
                               onChange={(e) => handleItemChange(index, 'order_quantity', e.target.value)}
                               placeholder="0"
@@ -1133,7 +1313,7 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
                               value={item.description}
                               onChange={(e) => handleItemChange(index, 'description', e.target.value)}
                               placeholder="Description"
-                              className={`w-64 transition-colors duration-200 ${
+                              className={`transition-colors duration-200 ${
                                 theme === 'dark'
                                   ? 'bg-slate-700 border-slate-600 text-slate-100'
                                   : 'bg-white border-slate-300'
@@ -1267,7 +1447,7 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
                 <X className="h-4 w-4 mr-2" />
                 Cancel
               </Button>
-              <Button
+            <Button
                 type="submit"
                 disabled={isSubmitting}
                 className={`gap-2 transition-colors duration-200 ${
@@ -1390,51 +1570,6 @@ export default function ViewOSforConvertion({ auth, orderSlip, calculatedNetValu
         </DialogContent>
       </Dialog>
 
-      {/* Success Modal */}
-      <Dialog open={showSuccessModal} onOpenChange={setShowSuccessModal}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle className="h-5 w-5 text-green-500" />
-              Conversion Successful!
-            </DialogTitle>
-          </DialogHeader>
-          
-          <div className="space-y-4 py-4">
-            <div className="flex items-center justify-center py-4">
-              <div className={`p-4 rounded-full ${
-                theme === 'dark' 
-                  ? 'bg-green-900/20' 
-                  : 'bg-green-100'
-              }`}>
-                <CheckCircle className="h-12 w-12 text-green-500" />
-              </div>
-            </div>
-            <p className={`text-center text-base transition-colors duration-200 ${
-              theme === 'dark' ? 'text-slate-300' : 'text-slate-700'
-            }`}>
-              Order Slip has been successfully converted to a Sales Order!
-            </p>
-          </div>
-          
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
-            <Button
-              type="button"
-              onClick={() => {
-                setShowSuccessModal(false)
-                router.visit('/SO')
-              }}
-              className={`gap-2 transition-colors duration-200 ${
-                theme === 'dark' 
-                  ? 'bg-slate-700 hover:bg-slate-600 text-slate-100' 
-                  : 'bg-slate-600 hover:bg-slate-500 text-white'
-              }`}
-            >
-              Go to Sales Orders
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </Layout>
   )
 }

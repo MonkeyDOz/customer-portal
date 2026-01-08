@@ -108,10 +108,18 @@ class PagePermissionSeeder extends Seeder
             }
         }
 
-        // 2) Only create customers shorthand permissions (all management and disbursement permissions removed)
+        // 2) Create shorthand permissions for modules that use dot-notation in routes
         $shorthand = [
             'customers.view' => 'Customers view shorthand',
             'customers.create' => 'Customers create shorthand',
+            'billing-info.view' => 'Billing Info view shorthand',
+            'billing-info.create' => 'Billing Info create shorthand',
+            'billing-info.edit' => 'Billing Info edit shorthand',
+            'billing-info.delete' => 'Billing Info delete shorthand',
+            'statement-of-account.view' => 'Statement of Account view shorthand',
+            'statement-of-account.create' => 'Statement of Account create shorthand',
+            'statement-of-account.edit' => 'Statement of Account edit shorthand',
+            'statement-of-account.delete' => 'Statement of Account delete shorthand',
         ];
 
         foreach ($shorthand as $name => $desc) {
@@ -149,5 +157,3 @@ class PagePermissionSeeder extends Seeder
         }
     }
 }
-
-

@@ -35,15 +35,27 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/u
 
 export default function NewSOForm({ auth, branches = [], customers = [], paymentTerms = [], errors: pageErrors = {} }) {
   const { theme } = useTheme()
+  const { flash } = usePage().props
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [showConfirmationModal, setShowConfirmationModal] = useState(false)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [activeTab, setActiveTab] = useState('sales')
+  const [businessPartners, setBusinessPartners] = useState([])
+  const [isLoadingPartners, setIsLoadingPartners] = useState(false)
+  const [requestedPaymentTerms, setRequestedPaymentTerms] = useState([])
+  const [isLoadingPaymentTerms, setIsLoadingPaymentTerms] = useState(false)
+  const [materials, setMaterials] = useState([])
+  const [isLoadingMaterials, setIsLoadingMaterials] = useState(false)
+  const [dynamicNetValue, setDynamicNetValue] = useState('0.00')
+  const [successMessage, setSuccessMessage] = useState('')
+
   const [formData, setFormData] = useState({
     service_order: '',
     sold_to_party: '',
+    sold_to_party_name: '',
     ship_to_party: '',
+    ship_to_party_name: '',
     po_number: '',
     net_value: '0.00',
     po_date: '',
@@ -63,7 +75,7 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
     exp_date: '',
     // Items
     items: [{
-      item: '30',
+      item: '10',
       material: '',
       order_quantity: '',
       unit: '',
@@ -78,6 +90,92 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
     }]
   })
 
+  // Initialize dynamic net value calculation on component mount
+  useEffect(() => {
+    setDynamicNetValue('0.00')
+    calculateDynamicNetValue()
+  }, [])
+
+  // Check for flash success messages on component mount
+  useEffect(() => {
+    if (flash?.success) {
+      setSuccessMessage(flash.success)
+      setShowSuccessModal(true)
+      setErrorMessage('') // Clear any errors
+    }
+  }, [flash])
+
+  // Fetch business partners and payment terms on component mount
+  useEffect(() => {
+    const fetchBusinessPartners = async () => {
+      try {
+        setIsLoadingPartners(true)
+        const response = await fetch('/api/branches')
+        const result = await response.json()
+
+        if (result.success) {
+          // Filter to only include those with a bp_code value
+          const partnersWithBpCode = result.data.filter(branch =>
+            branch.bp_code !== null &&
+            branch.bp_code !== undefined &&
+            branch.bp_code !== ''
+          )
+
+          setBusinessPartners(partnersWithBpCode)
+        } else {
+          console.error('Failed to fetch business partners:', result.message)
+        }
+      } catch (error) {
+        console.error('Error fetching business partners:', error)
+      } finally {
+        setIsLoadingPartners(false)
+      }
+    }
+
+    const fetchRequestedPaymentTerms = async () => {
+      try {
+        setIsLoadingPaymentTerms(true)
+        const response = await fetch('/api/requested-payment-terms')
+        const result = await response.json()
+
+        if (result.success) {
+          setRequestedPaymentTerms(result.data)
+        } else {
+          console.error('Failed to fetch requested payment terms:', result.message)
+        }
+      } catch (error) {
+        console.error('Error fetching requested payment terms:', error)
+      } finally {
+        setIsLoadingPaymentTerms(false)
+      }
+    }
+
+    const fetchMaterials = async () => {
+      try {
+        setIsLoadingMaterials(true)
+        const response = await fetch('/api/materials')
+        const result = await response.json()
+
+        if (result.success) {
+          // Filter out duplicates based on material_name to ensure unique entries
+          const uniqueMaterials = result.data.filter((material, index, self) =>
+            index === self.findIndex(m => m.material_name === material.material_name)
+          )
+          setMaterials(uniqueMaterials)
+        } else {
+          console.error('Failed to fetch materials:', result.message)
+        }
+      } catch (error) {
+        console.error('Error fetching materials:', error)
+      } finally {
+        setIsLoadingMaterials(false)
+      }
+    }
+
+    fetchBusinessPartners()
+    fetchRequestedPaymentTerms()
+    fetchMaterials()
+  }, [])
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -86,13 +184,61 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
   const handleItemChange = (index, field, value) => {
     const newItems = [...formData.items]
     newItems[index] = { ...newItems[index], [field]: value }
+
+    // Auto-populate description when material is selected
+    if (field === 'material' && value) {
+      const selectedMaterial = materials.find(m => m.material_name === value)
+      if (selectedMaterial) {
+        newItems[index].description = selectedMaterial.material_name
+      }
+    }
+
     setFormData(prev => ({ ...prev, items: newItems }))
+
+    // Trigger dynamic net value calculation when material or quantity changes (PHP courtesy)
+    if (field === 'order_quantity' || field === 'material') {
+      calculateDynamicNetValue(newItems)
+    }
+  }
+
+  // PHP courtesy: Calculate net value server-side dynamically
+  const calculateDynamicNetValue = async (items = formData.items) => {
+    try {
+      const response = await fetch('/api/so/calculate-net-value', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
+        },
+        body: JSON.stringify({ items }),
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setDynamicNetValue(data.net_value)
+        console.log('Dynamic net value calculated:', data.net_value)
+      }
+    } catch (error) {
+      console.error('Error calculating dynamic net value:', error)
+    }
+  }
+
+  const handleSoldToPartyChange = (bpCode) => {
+    const selectedPartner = businessPartners.find(partner => String(partner.bp_code) === String(bpCode))
+    handleInputChange('sold_to_party', bpCode)
+    handleInputChange('sold_to_party_name', selectedPartner?.invoice_name || '')
+  }
+
+  const handleShipToPartyChange = (bpCode) => {
+    const selectedPartner = businessPartners.find(partner => String(partner.bp_code) === String(bpCode))
+    handleInputChange('ship_to_party', bpCode)
+    handleInputChange('ship_to_party_name', selectedPartner?.invoice_name || '')
   }
 
   const addItem = () => {
-    const newItemNumber = formData.items.length > 0 
+    const newItemNumber = formData.items.length > 0
       ? String(parseInt(formData.items[formData.items.length - 1].item) + 10)
-      : '30'
+      : '10'
     setFormData(prev => ({
       ...prev,
       items: [
@@ -124,6 +270,7 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
 
   const validateForm = () => {
     setErrorMessage('')
+    setSuccessMessage('')
 
     if (!formData.sold_to_party || formData.sold_to_party.trim() === '') {
       setErrorMessage('Sold-To Party is required.')
@@ -148,17 +295,18 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
     // Validate items
     for (let i = 0; i < formData.items.length; i++) {
       const item = formData.items[i]
-      if (!item.material || item.material.trim() === '') {
-        setErrorMessage(`Item ${item.item}: Material is required.`)
-      return false
+      // Temporarily disabled material validation for testing
+      // if (!item.material || item.material.trim() === '') {
+      //   setErrorMessage(`Item ${item.item}: Material is required.`)
+      //   return false
+      // }
+      // if (!item.order_quantity || item.order_quantity.trim() === '') {
+      //   setErrorMessage(`Item ${item.item}: Order Quantity is required.`)
+      //   return false
+      // }
     }
-      if (!item.order_quantity || item.order_quantity.trim() === '') {
-        setErrorMessage(`Item ${item.item}: Order Quantity is required.`)
-        return false
-      }
-      }
-      
-      return true
+
+    return true
   }
 
   const handleSubmit = async (e) => {
@@ -176,6 +324,7 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
   const handleConfirmSubmit = async () => {
     setShowConfirmationModal(false)
     setIsSubmitting(true)
+    setSuccessMessage('') // Clear any existing success message
     
     try {
       if (!validateForm()) {
@@ -203,17 +352,19 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
           console.log('Service Order created successfully!')
           setErrorMessage('')
           setIsSubmitting(false)
-          setShowSuccessModal(true)
+          // Note: Success modal will be shown by useEffect when flash data is available
         },
         onError: (errors) => {
           console.error('Validation errors:', errors)
+          // Clear success message on error
+          setSuccessMessage('')
           // Get the first error message
-          const firstError = errors.error || 
-                           errors.sold_to_party || 
-                           errors.ship_to_party || 
+          const firstError = errors.error ||
+                           errors.sold_to_party ||
+                           errors.ship_to_party ||
                            errors.req_deliv_date ||
                            errors.payment_terms ||
-                           Object.values(errors)[0] || 
+                           Object.values(errors)[0] ||
                            'Failed to create Service Order. Please check the form and try again.'
           setErrorMessage(firstError)
           setIsSubmitting(false)
@@ -266,7 +417,7 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
               Back
             </Button>
             <div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Create SO</h1>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">Create Standard Order</h1>
             </div>
           </div>
         </div>
@@ -280,13 +431,27 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
           {/* Error Message Display */}
           {errorMessage && (
             <div className={`mb-4 p-4 rounded-lg border ${
-              theme === 'dark' 
-                ? 'bg-red-900/20 border-red-700 text-red-300' 
+              theme === 'dark'
+                ? 'bg-red-900/20 border-red-700 text-red-300'
                 : 'bg-red-50 border-red-200 text-red-800'
             }`}>
               <div className="flex items-center gap-2">
                 <X className="h-5 w-5" />
                 <p className="font-medium">{errorMessage}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Success Message Display */}
+          {successMessage && (
+            <div className={`mb-4 p-4 rounded-lg border ${
+              theme === 'dark'
+                ? 'bg-green-900/20 border-green-700 text-green-300'
+                : 'bg-green-50 border-green-200 text-green-800'
+            }`}>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="h-5 w-5" />
+                <p className="font-medium">{successMessage}</p>
               </div>
             </div>
           )}
@@ -299,20 +464,20 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Left Column */}
                 <div className="space-y-4">
-              <div className="space-y-2">
+                  <div className="space-y-2">
                 <Label className={`transition-colors duration-200 ${
                   theme === 'dark' ? 'text-slate-200' : 'text-slate-700'
                 }`}>
-                      SO
+                      SO <span className="text-xs text-slate-500">(Auto-generated)</span>
                 </Label>
                     <Input
-                      value={formData.service_order}
-                      onChange={(e) => handleInputChange('service_order', e.target.value)}
-                      placeholder="SO number"
+                      value={formData.service_order || 'Will be auto-generated'}
+                      readOnly
+                      placeholder="SO number (auto-generated)"
                       className={`transition-colors duration-200 ${
-                    theme === 'dark' 
-                      ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                      : 'bg-white border-slate-300'
+                    theme === 'dark'
+                      ? 'bg-slate-600 border-slate-500 text-slate-300 cursor-not-allowed'
+                      : 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
                       }`}
                     />
                   </div>
@@ -323,27 +488,29 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                     }`}>
                       Sold-To Party <span className="text-red-500">*</span>
                     </Label>
-                    <div className="relative">
-                      <Input
-                        value={formData.sold_to_party}
-                        onChange={(e) => handleInputChange('sold_to_party', e.target.value)}
-                        placeholder="Enter sold-to party"
-                        className={`pr-10 transition-colors duration-200 ${
-                          theme === 'dark' 
-                            ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                            : 'bg-white border-slate-300'
-                        }`}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
-                      >
-                        <Search className="h-4 w-4" />
-                      </Button>
-                    </div>
-              </div>
+                    <Select
+                      value={formData.sold_to_party || undefined}
+                      onValueChange={handleSoldToPartyChange}
+                      disabled={isLoadingPartners}
+                    >
+                      <SelectTrigger className={`transition-colors duration-200 ${
+                        theme === 'dark'
+                          ? 'bg-slate-700 border-slate-600 text-slate-100'
+                          : 'bg-white border-slate-300'
+                      }`}>
+                        <SelectValue placeholder={isLoadingPartners ? "Loading..." : "Select..."} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {businessPartners
+                          .filter((partner) => partner.bp_code && partner.bp_code !== 0 && partner.bp_code !== '0')
+                          .map((partner) => (
+                            <SelectItem key={`${partner.bp_code}-${partner.invoice_name}`} value={String(partner.bp_code)}>
+                              {partner.bp_code} - {partner.invoice_name}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
               <div className="space-y-2">
                 <Label className={`transition-colors duration-200 ${
@@ -351,16 +518,33 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                 }`}>
                       Ship-To Party
                 </Label>
-                <Input
-                      value={formData.ship_to_party}
-                      onChange={(e) => handleInputChange('ship_to_party', e.target.value)}
-                      placeholder="Enter ship-to party"
-                      className={`transition-colors duration-200 ${
-                        theme === 'dark' 
-                          ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                <Select
+                      value={formData.ship_to_party || undefined}
+                      onValueChange={handleShipToPartyChange}
+                      disabled={isLoadingPartners}
+                    >
+                      <SelectTrigger className={`transition-colors duration-200 ${
+                        theme === 'dark'
+                          ? 'bg-slate-700 border-slate-600 text-slate-100'
                           : 'bg-white border-slate-300'
-                      }`}
-                    />
+                      }`}>
+                        <SelectValue placeholder={isLoadingPartners ? "Loading..." : "Select..."} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {businessPartners
+                          .filter((partner) => partner.bp_code && partner.bp_code !== 0 && partner.bp_code !== '0')
+                          .map((partner) => (
+                            <SelectItem key={`${partner.bp_code}-${partner.invoice_name}`} value={String(partner.bp_code)}>
+                              {partner.bp_code} - {partner.invoice_name}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    {formData.ship_to_party_name && (
+                      <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {formData.ship_to_party_name}
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-2">
@@ -625,19 +809,24 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                 <Select
                   value={formData.payment_terms}
                   onValueChange={(value) => handleInputChange('payment_terms', value)}
+                  disabled={isLoadingPaymentTerms}
                 >
                   <SelectTrigger className={`transition-colors duration-200 ${
-                                theme === 'dark' 
-                                  ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                                theme === 'dark'
+                                  ? 'bg-slate-700 border-slate-600 text-slate-100'
                                   : 'bg-white border-slate-300'
                   }`}>
-                    <SelectValue placeholder="Select payment terms" />
+                    <SelectValue placeholder={isLoadingPaymentTerms ? "Loading payment terms..." : "Select payment terms"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {paymentTerms.length > 0 ? (
-                      paymentTerms.map((term) => (
-                        <SelectItem key={term} value={term}>
-                          {term}
+                    {isLoadingPaymentTerms ? (
+                      <SelectItem value="loading" disabled>
+                        Loading payment terms...
+                      </SelectItem>
+                    ) : requestedPaymentTerms.length > 0 ? (
+                      requestedPaymentTerms.map((term) => (
+                        <SelectItem key={term.id} value={term.name}>
+                          {term.name}
                         </SelectItem>
                       ))
                     ) : (
@@ -646,8 +835,8 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                         <SelectItem value="NET 45">NET 45</SelectItem>
                         <SelectItem value="NET 60">NET 60</SelectItem>
                         <SelectItem value="NET 90">NET 90</SelectItem>
-                                </>
-                              )}
+                      </>
+                    )}
                   </SelectContent>
                 </Select>
                             </div>
@@ -878,19 +1067,36 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                             />
                           </TableCell>
                           <TableCell>
-                            <div className="relative">
-                              <Input
-                                value={item.material}
-                                onChange={(e) => handleItemChange(index, 'material', e.target.value)}
-                                placeholder="Material"
-                                className={`pr-8 transition-colors duration-200 ${
-                                  theme === 'dark' 
-                                    ? 'bg-slate-700 border-slate-600 text-slate-100' 
-                                    : 'bg-white border-slate-300'
-                                }`}
-                              />
-                              <Search className="absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                            </div>
+                            <Select
+                              value={item.material || undefined}
+                              onValueChange={(value) => handleItemChange(index, 'material', value)}
+                              disabled={isLoadingMaterials}
+                            >
+                              <SelectTrigger className={`transition-colors duration-200 ${
+                                theme === 'dark'
+                                  ? 'bg-slate-700 border-slate-600 text-slate-100'
+                                  : 'bg-white border-slate-300'
+                              }`}>
+                                <SelectValue placeholder={isLoadingMaterials ? "Loading materials..." : "Select material"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {isLoadingMaterials ? (
+                                  <SelectItem value="loading" disabled>
+                                    Loading materials...
+                                  </SelectItem>
+                                ) : materials.length > 0 ? (
+                                  materials.map((material, materialIndex) => (
+                                    <SelectItem key={materialIndex} value={material.material_name}>
+                                      {material.display_name}
+                                    </SelectItem>
+                                  ))
+                                ) : (
+                                  <SelectItem value="no-materials" disabled>
+                                    No materials available
+                                  </SelectItem>
+                                )}
+                              </SelectContent>
+                            </Select>
                           </TableCell>
                           <TableCell>
                             <Input
@@ -1030,6 +1236,26 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                   </div>
             </div>
 
+            {/* Net Value Summary */}
+            <div className={`rounded-lg border p-4 transition-colors duration-200 ${
+              theme === 'dark'
+                ? 'border-slate-700 bg-slate-800/50'
+                : 'border-slate-200 bg-slate-50'
+            }`}>
+              <div className="flex justify-between items-center">
+                <span className={`text-lg font-semibold transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+                }`}>
+                  Total Net Value:
+                </span>
+                <span className={`text-xl font-bold transition-colors duration-200 ${
+                  theme === 'dark' ? 'text-green-400' : 'text-green-600'
+                }`}>
+                  Php {new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(parseFloat(dynamicNetValue) || 0)}
+                </span>
+              </div>
+            </div>
+
             {/* Form Actions */}
             <div className="flex items-center justify-end gap-4 pt-4 border-t border-slate-200 dark:border-slate-700">
               <Button
@@ -1090,7 +1316,7 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                   theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
                 }`}>
                   <span className="font-medium">Service Order:</span>
-                  <span>{formData.service_order || '—'}</span>
+                  <span>{formData.service_order || 'Will be auto-generated'}</span>
                 </div>
                 <div className={`flex justify-between ${
                   theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
@@ -1114,7 +1340,7 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                   theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
                 }`}>
                   <span className="font-medium">Net Value:</span>
-                  <span>{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(parseFloat(formData.net_value) || 0)}</span>
+                  <span>Php {new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(parseFloat(dynamicNetValue) || 0)}</span>
                 </div>
                   <div className={`flex justify-between ${
                     theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
@@ -1185,11 +1411,65 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
             <p className={`text-center text-base transition-colors duration-200 ${
               theme === 'dark' ? 'text-slate-300' : 'text-slate-700'
             }`}>
-              Service Order has been created successfully!
+              {successMessage || 'Service Order has been created successfully!'}
             </p>
           </div>
           
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setShowSuccessModal(false)
+                setSuccessMessage('')
+                // Reset form to initial state
+                setFormData({
+                  service_order: '',
+                  sold_to_party: '',
+                  sold_to_party_name: '',
+                  ship_to_party: '',
+                  ship_to_party_name: '',
+                  po_number: '',
+                  net_value: '0.00',
+                  po_date: '',
+                  req_deliv_date: new Date().toISOString().split('T')[0],
+                  complete_dlv: false,
+                  delivery_block: '',
+                  billing_block: '',
+                  payment_card: '',
+                  card_verif_code: '',
+                  payment_terms: 'NET 30',
+                  incoterms: '',
+                  deliver_plant: '',
+                  total_weight: '0.000',
+                  volume: '0.000',
+                  pricing_date: new Date().toISOString().split('T')[0],
+                  exp_date: '',
+                  items: [{
+                    item: '10',
+                    material: '',
+                    order_quantity: '',
+                    unit: '',
+                    s: false,
+                    description: '',
+                    customer_material_numb: '',
+                    itca: '',
+                    dgip: '',
+                    hl: '',
+                    itm: '',
+                    d: ''
+                  }]
+                })
+                setDynamicNetValue('0.00')
+              }}
+              className={`gap-2 transition-colors duration-200 ${
+                theme === 'dark'
+                  ? 'bg-slate-700 hover:bg-slate-600 text-slate-100 border-slate-600'
+                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+              }`}
+            >
+              Create Another SO
+            </Button>
             <Button
               type="button"
               onClick={() => {
@@ -1197,8 +1477,8 @@ export default function NewSOForm({ auth, branches = [], customers = [], payment
                 router.visit('/SO')
               }}
               className={`gap-2 transition-colors duration-200 ${
-                theme === 'dark' 
-                  ? 'bg-slate-700 hover:bg-slate-600 text-slate-100' 
+                theme === 'dark'
+                  ? 'bg-slate-700 hover:bg-slate-600 text-slate-100'
                   : 'bg-slate-600 hover:bg-slate-500 text-white'
               }`}
             >

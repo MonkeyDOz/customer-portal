@@ -19,6 +19,7 @@ use App\Models\RequestedCreditLine;
 use App\Models\DistributionChannel;
 use App\Models\CustomerStatus;
 use App\Models\GeneralInfo;
+use App\Models\Material;
 
 class DropdownController extends Controller
 {
@@ -342,6 +343,7 @@ class DropdownController extends Controller
             $branches = GeneralInfo::select('bp_code', 'invoice_name')
                 ->whereNotNull('bp_code')
                 ->where('bp_code', '!=', '')
+                ->where('bp_code', '!=', 0)
                 ->orderBy('bp_code')
                 ->get()
                 ->map(function ($branch) {
@@ -350,7 +352,7 @@ class DropdownController extends Controller
                         'invoice_name' => $branch->invoice_name,
                     ];
                 });
-            
+
             return response()->json([
                 'success' => true,
                 'data' => $branches
@@ -399,6 +401,39 @@ class DropdownController extends Controller
             ], 500);
         }
     }
-    
+
+    public function materials()
+    {
+        try {
+            $materials = Material::select('id', 'material_code', 'material_name', 'type', 'price')
+                ->orderBy('material_name')
+                ->get()
+                ->unique(function ($material) {
+                    return $material->material_name . '-' . $material->id; // Ensure unique combination
+                })
+                ->map(function ($material) {
+                    return [
+                        'id' => $material->id,
+                        'material_code' => $material->material_code,
+                        'material_name' => $material->material_name,
+                        'type' => $material->type,
+                        'price' => $material->price,
+                        'display_name' => $material->material_name . ($material->material_code ? ' (' . $material->material_code . ')' : '')
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'data' => $materials
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch materials',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
 
 }
