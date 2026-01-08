@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\CustomerLoginRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,6 +20,7 @@ class CustomerLoginController extends Controller
     {
         return Inertia::render('Auth/CustomerLogin', [
             'status' => session('status'),
+            'logoDataUrl' => $this->getLogoDataUrl(),
         ]);
     }
 
@@ -47,5 +49,25 @@ class CustomerLoginController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->to(route('customer.login', [], false));
+    }
+
+    /**
+     * Get logo data URL for login page
+     */
+    private function getLogoDataUrl(): ?string
+    {
+        $logoPath = 'logo/TLCI.jpg';
+
+        if (!Storage::disk('public')->exists($logoPath)) {
+            return null;
+        }
+
+        try {
+            $contents = Storage::disk('public')->get($logoPath);
+            $mimeType = Storage::disk('public')->mimeType($logoPath) ?? 'image/jpeg';
+            return 'data:' . $mimeType . ';base64,' . base64_encode($contents);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

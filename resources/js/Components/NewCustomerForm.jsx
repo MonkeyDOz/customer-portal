@@ -53,7 +53,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Comp
 
 
 
-export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
+export default function NewCustomerForm({ onSubmit, type = 'customer', isPublic = false }) {
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const { theme } = useTheme()
   const isBranch = type === 'billtoparty'
@@ -364,7 +364,7 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
       } else {
         // No account info, just show success and navigate
         form.reset()
-        router.visit('/customers')
+        router.visit(isPublic ? '/customer/login' : '/customers')
       }
     } catch (error) {
       console.error('Error creating customer:', error)
@@ -651,11 +651,11 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
               </h1>
             </div>
             <Link 
-              href="/customers"
+              href={isPublic ? "/customer/login" : "/customers"}
               className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 hover:border-slate-400 w-fit"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">Back to List</span>
+              <span className="hidden sm:inline">{isPublic ? "Back to Login" : "Back to List"}</span>
               <span className="sm:hidden">Back</span>
             </Link>
           </div>
@@ -4254,11 +4254,11 @@ export default function NewCustomerForm({ onSubmit, type = 'customer' }) {
                 onClick={() => {
                   setShowAccountSuccessModal(false)
                   form.reset()
-                  router.visit('/customers')
+                  router.visit(isPublic ? '/customer/login' : '/customers')
                 }}
                 className="w-full sm:w-auto"
               >
-                Continue to Customers List
+                {isPublic ? 'Continue to Login' : 'Continue to Customers List'}
               </Button>
             </DialogFooter>
           </DialogContent>

@@ -10,10 +10,12 @@ use App\Models\UserLevel;
 use App\Models\UserGroup;
 use App\Models\Module;
 use App\Models\ModuleCategory;
+use App\Models\UserPasswordHistory;
 use App\Services\RolePermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
@@ -182,8 +184,28 @@ class AdminSettingsController extends Controller
 
         $usersPaginated = $query->paginate($perPage);
 
+        // Load password history for each user to check default password status
+        $users = collect($usersPaginated->items())->map(function($user) {
+            $latestPasswordHistory = UserPasswordHistory::where('user_id', $user->id)
+                ->orderBy('created_at', 'desc')
+                ->first();
+            
+            // Check if user is using default password (latest password is not used)
+            $isDefaultPassword = false;
+            if ($latestPasswordHistory && $latestPasswordHistory->is_used == 0) {
+                // Verify the password matches
+                if (Hash::check($latestPasswordHistory->password, $user->password)) {
+                    $isDefaultPassword = true;
+                }
+            }
+            
+            $user->is_default_password = $isDefaultPassword;
+            $user->latest_password_history = $latestPasswordHistory;
+            return $user;
+        });
+
         return [
-            'users' => $usersPaginated->items(),
+            'users' => $users->toArray(),
             'usersPagination' => $usersPaginated,
             'filters' => [
                 'search' => $search,
@@ -363,8 +385,6 @@ class AdminSettingsController extends Controller
             'user_groupid' => 'required|integer|exists:sys_usergrouptb,id',
             'companyid' => 'required|integer|exists:sys_clienttb,id',
             'status' => 'string|in:available,unavailable',
-            'modulecategoryids' => 'nullable|array',
-            'modulecategoryids.*' => 'integer|exists:sys_modulecategorytb,id',
         ]);
 
         $user = SysUser::create([
@@ -380,18 +400,6 @@ class AdminSettingsController extends Controller
             'datecreated' => now(),
             'createdbyid' => auth()->id(),
         ]);
-
-        // Sync module categories
-        if ($request->has('modulecategoryids')) {
-            $categoryData = [];
-            foreach ($request->modulecategoryids as $categoryId) {
-                $categoryData[$categoryId] = [
-                    'datecreated' => now(),
-                    'createdby_userid' => auth()->id(),
-                ];
-            }
-            $user->moduleCategories()->sync($categoryData);
-        }
 
         $user->clearPermissionCache();
 
@@ -421,8 +429,6 @@ class AdminSettingsController extends Controller
             'user_groupid' => 'required|integer|exists:sys_usergrouptb,id',
             'companyid' => 'required|integer|exists:sys_clienttb,id',
             'status' => 'string|in:available,unavailable',
-            'modulecategoryids' => 'nullable|array',
-            'modulecategoryids.*' => 'integer|exists:sys_modulecategorytb,id',
         ]);
 
         $updateData = [
@@ -441,21 +447,6 @@ class AdminSettingsController extends Controller
         }
 
         $user->update($updateData);
-
-        // Sync module categories
-        if ($request->has('modulecategoryids')) {
-            $categoryData = [];
-            foreach ($request->modulecategoryids as $categoryId) {
-                $categoryData[$categoryId] = [
-                    'datecreated' => now(),
-                    'createdby_userid' => auth()->id(),
-                ];
-            }
-            $user->moduleCategories()->sync($categoryData);
-        } else {
-            // If no categories provided, clear all
-            $user->moduleCategories()->detach();
-        }
 
         $user->clearPermissionCache();
 
@@ -488,6 +479,38 @@ class AdminSettingsController extends Controller
         $user->update(['status' => 'unavailable']);
         return redirect()->route('admin-settings.index', ['tab' => 'users'])
             ->with('success', 'User deactivated successfully.');
+    }
+
+    public function resetUserPassword(SysUser $user)
+    {
+        // Generate a random password (12 characters)
+        $newPassword = Str::random(12);
+        
+        // Mark previous password history as used (if exists and not used)
+        UserPasswordHistory::where('user_id', $user->id)
+            ->where('is_used', 0)
+            ->update(['is_used' => 1]);
+        
+        $user->update([
+            'password' => Hash::make($newPassword),
+        ]);
+
+        // Record password history (update if exists, create if not)
+        UserPasswordHistory::updateOrCreate(
+            [
+                'user_id' => $user->id,
+                'password' => $newPassword,
+            ],
+            [
+                'is_used' => 0, // Not used yet
+            ]
+        );
+
+        $user->clearPermissionCache();
+
+        return redirect()->route('admin-settings.index', ['tab' => 'users'])
+            ->with('success', 'Password reset successfully.')
+            ->with('newPassword', $newPassword);
     }
 
     public function bulkUserStatus(Request $request)
@@ -855,6 +878,37 @@ class AdminSettingsController extends Controller
 
         return redirect()->route('admin-settings.index', ['tab' => 'assignments'])
             ->with('success', 'All roles removed from user successfully.');
+    }
+
+    /**
+     * Get password history for a user.
+     */
+    public function getUserPasswordHistory(Request $request, SysUser $user)
+    {
+        // Verify password
+        $providedPassword = $request->input('password');
+        $requiredPassword = 'ez111';
+        
+        if ($providedPassword !== $requiredPassword) {
+            return response()->json([
+                'error' => 'Invalid password',
+                'message' => 'The password you entered is incorrect.',
+            ], 403);
+        }
+        
+        $passwordHistory = UserPasswordHistory::where('user_id', $user->id)
+            ->orderBy('created_at', 'desc')
+            ->limit(3)
+            ->get();
+
+        return response()->json([
+            'user' => [
+                'id' => $user->id,
+                'username' => $user->username,
+                'full_name' => $user->full_name,
+            ],
+            'password_history' => $passwordHistory,
+        ]);
     }
 }
 

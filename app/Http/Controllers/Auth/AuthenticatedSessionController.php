@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\UserPasswordHistory;
 use App\Services\RolePermissionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +32,7 @@ class AuthenticatedSessionController extends Controller
         return Inertia::render('Auth/Login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => session('status'),
+            'logoDataUrl' => $this->getLogoDataUrl(),
         ]);
     }
 
@@ -41,10 +45,38 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        $user = $request->user();
+        
+        // Mark password as used in password history
+        $this->markPasswordAsUsed($user, $request->input('password'));
+
         // Clear sidebar and menu caches after successful login
-        $this->clearSidebarCache($request->user());
+        $this->clearSidebarCache($user);
 
         return redirect()->intended(route('dashboard', absolute: false));
+    }
+
+    /**
+     * Mark password as used in password history.
+     */
+    private function markPasswordAsUsed($user, $plainPassword)
+    {
+        if (!$user || !$plainPassword) {
+            return;
+        }
+
+        // Find password history entries for this user that match the password
+        $passwordHistories = UserPasswordHistory::where('user_id', $user->id)
+            ->where('is_used', 0)
+            ->get();
+
+        foreach ($passwordHistories as $history) {
+            // Check if the plain password matches
+            if ($history->password === $plainPassword) {
+                $history->markAsUsed();
+                break; // Only mark the first matching unused password
+            }
+        }
     }
 
     /**
@@ -94,5 +126,25 @@ class AuthenticatedSessionController extends Controller
         session(['clear_sidebar_cache' => true]);
 
         \Log::info('Sidebar cache cleared successfully for user: ' . $user->username);
+    }
+
+    /**
+     * Get logo data URL for login page
+     */
+    private function getLogoDataUrl(): ?string
+    {
+        $logoPath = 'logo/TLCI.jpg';
+
+        if (!Storage::disk('public')->exists($logoPath)) {
+            return null;
+        }
+
+        try {
+            $contents = Storage::disk('public')->get($logoPath);
+            $mimeType = Storage::disk('public')->mimeType($logoPath) ?? 'image/jpeg';
+            return 'data:' . $mimeType . ';base64,' . base64_encode($contents);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

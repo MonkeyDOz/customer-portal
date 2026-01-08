@@ -19,16 +19,37 @@
         }
         
         .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+            width: 100%;
             margin-bottom: 30px;
         }
         
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: none;
+        }
+        
+        .header-table td {
+            border: none;
+            padding: 0;
+        }
+        
         .header-left {
-            display: flex;
-            align-items: center;
-            gap: 20px;
+            width: 60%;
+            vertical-align: top;
+            border: none;
+        }
+        
+        .header-left-content {
+            display: inline-block;
+            vertical-align: middle;
+        }
+        
+        .header-right {
+            width: 40%;
+            vertical-align: top;
+            text-align: right;
+            border: none;
         }
         
         .logo {
@@ -66,16 +87,22 @@
         }
         
         .customer-section {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 40px;
+            width: 100%;
             margin-bottom: 30px;
+        }
+        
+        .customer-section-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 20px 0;
         }
         
         .customer-info,
         .soa-info {
-            border: 1px solid #000;
+            border: none;
             padding: 15px;
+            width: 50%;
+            vertical-align: top;
         }
         
         .customer-info h3,
@@ -239,50 +266,61 @@
 @endphp
     <div class="watermark">PAGE 1</div>
     
-    <div class="header">
-        <div class="header-left">
-            <div class="logo">
-                @if(!empty($logoDataUrl))
-                    <img src="{{ $logoDataUrl }}" alt="TLCI Logo">
-                @else
-                    <div style="font-weight:bold;text-align:center;">THE LAGUNA CREAMERY, INC.</div>
-                @endif
-            </div>
-            <div class="company-info">
-                <h1>THE LAGUNA CREAMERY, INC.</h1>
-                <p>Brgy Masaya, Bay, Laguna</p>
-                <p>Tel No. (049) 559-8070 Local 210</p>
-                <p>VAT REG. TIN: 007-670-493-00000</p>
-            </div>
-        </div>
-        <div class="header-right">
-            <h2>STATEMENT OF ACCOUNT</h2>
-            <p><strong>AS OF DATE:</strong> {{ $asOfDate }}</p>
-            <p><strong>PAYMENT TERMS:</strong> {{ $soa->payment_terms ?? 'NET 30' }}</p>
-            <p>Page 1 of 1</p>
-        </div>
-    </div>
+    <table class="header-table">
+        <tr>
+            <td class="header-left">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                        <td style="width: 90px; vertical-align: middle; padding-right: 20px;">
+                            <div class="logo">
+                                @if(!empty($logoDataUrl))
+                                    <img src="{{ $logoDataUrl }}" alt="TLCI Logo" style="max-width: 90px; max-height: 90px;">
+                                @else
+                                    <div style="font-weight:bold;text-align:center;width:90px;">THE LAGUNA CREAMERY, INC.</div>
+                                @endif
+                            </div>
+                        </td>
+                        <td style="vertical-align: middle;">
+                            <div class="company-info">
+                                <h1>THE LAGUNA CREAMERY, INC.</h1>
+                                <p>Brgy Masaya, Bay, Laguna</p>
+                                <p>Tel No. (049) 559-8070 Local 210</p>
+                                <p>VAT REG. TIN: 007-670-493-00000</p>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td class="header-right">
+                <h2>STATEMENT OF ACCOUNT</h2>
+                <p><strong>AS OF DATE:</strong> {{ $asOfDate }}</p>
+                <p><strong>PAYMENT TERMS:</strong> {{ $soa->payment_terms ?? 'NET 30' }}</p>
+                <p>Page 1 of 1</p>
+            </td>
+        </tr>
+    </table>
     
-    <div class="customer-section">
-        <div class="customer-info">
-            <h3>CUSTOMER INFORMATION</h3>
-            <p><strong>CUSTOMER NAME:</strong> {{ $soa->customer_name ?? 'N/A' }}</p>
-            <p><strong>CUSTOMER CODE:</strong> {{ $soa->customer_code }}</p>
-            <p><strong>TIN:</strong> {{ $soa->customer_tin ?? 'N/A' }}</p>
-            <p><strong>ADDRESS:</strong> {{ $soa->customer_address ?? 'N/A' }}</p>
-            <p><strong>BUSINESS STYLE:</strong> {{ $soa->business_style ?? 'N/A' }}</p>
-        </div>
-        <div class="soa-info">
-            <h3>STATEMENT DETAILS</h3>
-            <p><strong>AS OF DATE:</strong> {{ $asOfDate }}</p>
-            @if($periodLabel)
-                <p><strong>STATEMENT PERIOD:</strong> {{ $periodLabel }}</p>
-            @endif
-            <p><strong>PAYMENT TERMS:</strong> {{ $soa->payment_terms ?? 'NET 30' }}</p>
-            <p><strong>STATUS:</strong> {{ strtoupper($soa->upload_status) }}</p>
-            <p><strong>TOTAL RECORDS:</strong> {{ $soa->records_count }}</p>
-        </div>
-    </div>
+    <table class="customer-section-table">
+        <tr>
+            <td class="customer-info">
+                <h3>CUSTOMER INFORMATION</h3>
+                <p><strong>CUSTOMER NAME:</strong> {{ $soa->customer_name ?? 'N/A' }}</p>
+                <p><strong>CUSTOMER CODE:</strong> {{ $soa->customer_code }}</p>
+                <p><strong>TIN:</strong> {{ $soa->customer_tin ?? 'N/A' }}</p>
+                <p><strong>ADDRESS:</strong> {{ $soa->customer_address ?? 'N/A' }}</p>
+                <p><strong>BUSINESS STYLE:</strong> {{ $soa->business_style ?? 'N/A' }}</p>
+
+            </td>
+            <td class="soa-info">
+                <h3>STATEMENT DETAILS</h3>
+                <p><strong>AS OF DATE:</strong> {{ $asOfDate }}</p>
+                @if($periodLabel)
+                    <p><strong>STATEMENT PERIOD:</strong> {{ $periodLabel }}</p>
+                @endif
+                <p><strong>PAYMENT TERMS:</strong> {{ $soa->payment_terms ?? 'NET 30' }}</p>
+            </td>
+        </tr>
+    </table>
     
     <div class="table-container">
         <table>

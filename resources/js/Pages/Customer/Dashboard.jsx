@@ -1,6 +1,6 @@
 import React from 'react';
-import { Head } from '@inertiajs/react';
-import { Building2, LogOut, User, Mail, Hash, CheckCircle, XCircle, Calendar, Briefcase } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { Building2, LogOut, User, Mail, Hash, CheckCircle, XCircle, Calendar, Briefcase, FileText, ArrowRight } from 'lucide-react';
 import { router, usePage } from '@inertiajs/react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { Button } from "@/Components/ui/button";
@@ -125,6 +125,64 @@ export default function CustomerDashboard({ customer: customerProp }) {
                             </div>
                             <Building2 className="h-8 w-8 text-slate-400" />
                         </div>
+                    </div>
+                </div>
+
+                {/* Quick Actions */}
+                <div className={`rounded-2xl border shadow-lg overflow-hidden transition-colors duration-200 ${
+                    theme === 'dark'
+                        ? 'border-slate-700 bg-slate-800'
+                        : 'border-slate-200 bg-white'
+                }`}>
+                    <div className={`px-4 sm:px-6 py-4 border-b transition-colors duration-200 ${
+                        theme === 'dark'
+                            ? 'bg-slate-700 border-slate-600'
+                            : 'bg-slate-50 border-slate-200'
+                    }`}>
+                        <h3 className={`text-lg font-semibold transition-colors duration-200 ${
+                            theme === 'dark' ? 'text-slate-100' : 'text-slate-800'
+                        }`}>
+                            Quick Actions
+                        </h3>
+                        <p className={`text-sm mt-1 transition-colors duration-200 ${
+                            theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                        }`}>
+                            Access your account statements and documents
+                        </p>
+                    </div>
+                    <div className="p-4 sm:p-6">
+                        <Link href={route('customer.statements.index')}>
+                            <div className={`group flex items-center justify-between p-4 rounded-lg border transition-all duration-200 cursor-pointer ${
+                                theme === 'dark'
+                                    ? 'bg-slate-700/50 border-slate-600 hover:bg-slate-700 hover:border-slate-500'
+                                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            }`}>
+                                <div className="flex items-center gap-4">
+                                    <div className={`p-3 rounded-lg transition-colors duration-200 ${
+                                        theme === 'dark' ? 'bg-slate-600' : 'bg-blue-100'
+                                    }`}>
+                                        <FileText className={`h-6 w-6 transition-colors duration-200 ${
+                                            theme === 'dark' ? 'text-slate-200' : 'text-blue-600'
+                                        }`} />
+                                    </div>
+                                    <div>
+                                        <h4 className={`font-semibold transition-colors duration-200 ${
+                                            theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                                        }`}>
+                                            View Statement of Account
+                                        </h4>
+                                        <p className={`text-sm transition-colors duration-200 ${
+                                            theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                                        }`}>
+                                            View and print your account statements
+                                        </p>
+                                    </div>
+                                </div>
+                                <ArrowRight className={`h-5 w-5 transition-all duration-200 ${
+                                    theme === 'dark' ? 'text-slate-400 group-hover:text-slate-200 group-hover:translate-x-1' : 'text-slate-500 group-hover:text-slate-700 group-hover:translate-x-1'
+                                }`} />
+                            </div>
+                        </Link>
                     </div>
                 </div>
 

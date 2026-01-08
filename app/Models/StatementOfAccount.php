@@ -51,4 +51,28 @@ class StatementOfAccount extends Model
     {
         return $this->hasMany(StatementOfAccountItem::class, 'statement_of_account_id');
     }
+
+    /**
+     * Get the send logs for this SOA
+     */
+    public function sendLogs(): HasMany
+    {
+        return $this->hasMany(SOASendLog::class, 'statement_of_account_id');
+    }
+
+    /**
+     * Get successful send logs for this SOA
+     */
+    public function successfulSendLogs(): HasMany
+    {
+        return $this->hasMany(SOASendLog::class, 'statement_of_account_id')->where('status', 'success');
+    }
+
+    /**
+     * Get the total number of times this SOA has been sent successfully
+     */
+    public function getSendCountAttribute(): int
+    {
+        return $this->successfulSendLogs()->count();
+    }
 }

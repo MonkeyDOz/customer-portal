@@ -14,7 +14,7 @@ import { Badge } from '@/Components/ui/badge';
 import { Checkbox } from '@/Components/ui/checkbox';
 import { 
     Users, Shield, Key, UserCheck, Plus, Edit, Trash2, Power, PowerOff, 
-    Search, X, RefreshCw, MoreHorizontal, Settings, Lock, BarChart3, Activity
+    Search, X, RefreshCw, MoreHorizontal, Settings, Lock, BarChart3, Activity, Eye, Copy, Check
 } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import PermissionGuard from '@/Components/PermissionGuard';
@@ -81,6 +81,14 @@ export default function AdminSettings({
     // Alert dialog states
     const [deleteUserDialog, setDeleteUserDialog] = useState({ open: false, user: null });
     const [bulkUserStatusDialog, setBulkUserStatusDialog] = useState({ open: false, action: null, count: 0 });
+    const [resetPasswordDialog, setResetPasswordDialog] = useState({ open: false, user: null });
+    const [resetPasswordSuccess, setResetPasswordSuccess] = useState({ open: false, username: '', password: '' });
+    const [passwordHistoryDialog, setPasswordHistoryDialog] = useState({ open: false, user: null, history: [] });
+    const [passwordHistoryLoading, setPasswordHistoryLoading] = useState(false);
+    const [passwordPromptDialog, setPasswordPromptDialog] = useState({ open: false, user: null });
+    const [passwordPromptValue, setPasswordPromptValue] = useState('');
+    const [passwordPromptError, setPasswordPromptError] = useState('');
+    const [copiedPassword, setCopiedPassword] = useState(null);
     const [deleteRoleDialog, setDeleteRoleDialog] = useState({ open: false, role: null });
     const [deletePermissionDialog, setDeletePermissionDialog] = useState({ open: false, permission: null });
     const [bulkPermissionStatusDialog, setBulkPermissionStatusDialog] = useState({ open: false, action: null, count: 0 });
@@ -98,7 +106,6 @@ export default function AdminSettings({
         user_groupid: '',
         companyid: '',
         status: 'available',
-        modulecategoryids: [],
     });
 
     // Role form
@@ -165,9 +172,90 @@ export default function AdminSettings({
             user_groupid: user.user_groupid || '',
             companyid: user.companyid || '',
             status: user.status || 'available',
-            modulecategoryids: (user.module_categories || user.moduleCategories)?.map(cat => cat.id.toString()) || [],
         });
         setIsUserModalOpen(true);
+    };
+
+    const handleResetPassword = (user) => {
+        setResetPasswordDialog({ open: true, user });
+    };
+
+    const confirmResetPassword = () => {
+        if (!resetPasswordDialog.user) return;
+        
+        router.post(route('admin-settings.reset-user-password', resetPasswordDialog.user.id), {}, {
+            onSuccess: (page) => {
+                // Get password from flash message
+                const newPassword = page.props.flash?.newPassword || '';
+                
+                setResetPasswordDialog({ open: false, user: null });
+                if (newPassword) {
+                    setResetPasswordSuccess({ 
+                        open: true, 
+                        username: resetPasswordDialog.user.username, 
+                        password: newPassword 
+                    });
+                }
+                refreshData();
+            },
+            onError: () => {
+                setResetPasswordDialog({ open: false, user: null });
+            },
+        });
+    };
+
+    const handleViewPasswordHistory = (user) => {
+        setPasswordPromptDialog({ open: true, user });
+        setPasswordPromptValue('');
+        setPasswordPromptError('');
+    };
+
+    const confirmPasswordPrompt = async () => {
+        if (!passwordPromptDialog.user) return;
+        
+        if (!passwordPromptValue) {
+            setPasswordPromptError('Password is required');
+            return;
+        }
+
+        setPasswordHistoryLoading(true);
+        setPasswordPromptError('');
+        
+        try {
+            const response = await fetch(route('admin-settings.user-password-history', passwordPromptDialog.user.id), {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                },
+                body: JSON.stringify({ password: passwordPromptValue }),
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                setPasswordPromptError(errorData.message || 'Invalid password');
+                setPasswordHistoryLoading(false);
+                return;
+            }
+
+            const data = await response.json();
+            setPasswordPromptDialog({ open: false, user: null });
+            setPasswordPromptValue('');
+            setPasswordHistoryDialog({ open: true, user: passwordPromptDialog.user, history: data.password_history || [] });
+        } catch (error) {
+            console.error('Error fetching password history:', error);
+            setPasswordPromptError('An error occurred. Please try again.');
+        } finally {
+            setPasswordHistoryLoading(false);
+        }
+    };
+
+    const handleCopyPassword = (password) => {
+        navigator.clipboard.writeText(password);
+        setCopiedPassword(password);
+        setTimeout(() => setCopiedPassword(null), 2000);
     };
 
     const handleSubmitUser = (e) => {
@@ -863,6 +951,7 @@ export default function AdminSettings({
                                         <TableHead>Email</TableHead>
                                         <TableHead>Company</TableHead>
                                         <TableHead>Status</TableHead>
+                                        <TableHead>Password</TableHead>
                                         <TableHead>Actions</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -887,14 +976,48 @@ export default function AdminSettings({
                                                 </Badge>
                                             </TableCell>
                                             <TableCell>
+                                                {user.is_default_password ? (
+                                                    <Badge variant="destructive" className="gap-1">
+                                                        <Lock className="h-3 w-3" />
+                                                        Default
+                                                    </Badge>
+                                                ) : (
+                                                    <Badge variant="outline" className="gap-1">
+                                                        <Check className="h-3 w-3" />
+                                                        Changed
+                                                    </Badge>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
                                                 <div className="flex gap-2">
                                                     <PermissionGuard permissions={['user-management-edit']}>
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
                                                             onClick={() => handleEditUser(user)}
+                                                            title="Edit User"
                                                         >
                                                             <Edit className="h-4 w-4" />
+                                                        </Button>
+                                                    </PermissionGuard>
+                                                    <PermissionGuard permissions={['user-management-view']}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleViewPasswordHistory(user)}
+                                                            title="View Password History"
+                                                        >
+                                                            <Eye className="h-4 w-4" />
+                                                        </Button>
+                                                    </PermissionGuard>
+                                                    <PermissionGuard permissions={['user-management-edit']}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleResetPassword(user)}
+                                                            title="Reset Password"
+                                                        >
+                                                            <Lock className="h-4 w-4" />
                                                         </Button>
                                                     </PermissionGuard>
                                                     <PermissionGuard permissions={['user-management-edit']}>
@@ -902,6 +1025,7 @@ export default function AdminSettings({
                                                             variant="ghost"
                                                             size="sm"
                                                             onClick={() => handleToggleUserStatus(user)}
+                                                            title={user.status === 'available' ? 'Deactivate User' : 'Activate User'}
                                                         >
                                                             {user.status === 'available' ? (
                                                                 <PowerOff className="h-4 w-4" />
@@ -915,6 +1039,7 @@ export default function AdminSettings({
                                                             variant="ghost"
                                                             size="sm"
                                                             onClick={() => handleDeleteUser(user)}
+                                                            title="Delete User"
                                                         >
                                                             <Trash2 className="h-4 w-4" />
                                                         </Button>
@@ -1493,30 +1618,6 @@ export default function AdminSettings({
                             </div>
                         </div>
                         <div>
-                            <Label>Module Categories (Optional)</Label>
-                            <div className="max-h-40 overflow-y-auto border rounded p-2 space-y-2">
-                                {moduleCategories.filter(cat => !EXCLUDED_CATEGORIES.includes(cat.modulecategory)).map((category) => (
-                                    <div key={category.id} className="flex items-center space-x-2">
-                                        <Checkbox
-                                            checked={userData.modulecategoryids?.includes(category.id.toString())}
-                                            onCheckedChange={(checked) => {
-                                                const current = userData.modulecategoryids || [];
-                                                if (checked) {
-                                                    setUserData('modulecategoryids', [...current, category.id.toString()]);
-                                                } else {
-                                                    setUserData('modulecategoryids', current.filter(id => id !== category.id.toString()));
-                                                }
-                                            }}
-                                        />
-                                        <Label className="text-sm cursor-pointer">{category.modulecategory}</Label>
-                                    </div>
-                                ))}
-                            </div>
-                            <p className="text-xs text-muted-foreground mt-1">
-                                Assign categories directly to this user. User will have access to all modules in selected categories.
-                            </p>
-                        </div>
-                        <div>
                             <Label>Status</Label>
                             <Select
                                 value={userData.status}
@@ -1916,6 +2017,192 @@ export default function AdminSettings({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            {/* Reset Password Alert Dialog */}
+            <AlertDialog open={resetPasswordDialog.open} onOpenChange={(open) => setResetPasswordDialog({ open, user: resetPasswordDialog.user })}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Reset Password</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Are you sure you want to reset the password for user "{resetPasswordDialog.user?.username}"? A new auto-generated password will be created.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmResetPassword}>
+                            Reset Password
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Reset Password Success Dialog */}
+            <AlertDialog open={resetPasswordSuccess.open} onOpenChange={(open) => setResetPasswordSuccess({ open, username: '', password: '' })}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Password Reset Successfully</AlertDialogTitle>
+                    </AlertDialogHeader>
+                    <div className="space-y-2 mt-2">
+                        <p className="text-sm text-muted-foreground">
+                            The password for user <strong>{resetPasswordSuccess.username}</strong> has been reset.
+                        </p>
+                        <div className="bg-muted p-3 rounded-md">
+                            <p className="text-sm font-medium mb-1">New Password:</p>
+                            <div className="flex items-center gap-2">
+                                <code className="text-sm font-mono bg-background px-2 py-1 rounded flex-1">{resetPasswordSuccess.password}</code>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(resetPasswordSuccess.password);
+                                    }}
+                                >
+                                    Copy
+                                </Button>
+                            </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-2">
+                            Please save this password securely. It will not be shown again.
+                        </p>
+                    </div>
+                    <AlertDialogFooter>
+                        <AlertDialogAction onClick={() => setResetPasswordSuccess({ open: false, username: '', password: '' })}>
+                            Close
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Password Prompt Dialog */}
+            <Dialog open={passwordPromptDialog.open} onOpenChange={(open) => {
+                if (!open) {
+                    setPasswordPromptDialog({ open: false, user: null });
+                    setPasswordPromptValue('');
+                    setPasswordPromptError('');
+                }
+            }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Enter Password</DialogTitle>
+                        <DialogDescription>
+                            Please enter the password to view password history for user: <strong>{passwordPromptDialog.user?.username}</strong>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 mt-4">
+                        <div>
+                            <Label htmlFor="password-prompt">Password</Label>
+                            <Input
+                                id="password-prompt"
+                                type="password"
+                                value={passwordPromptValue}
+                                onChange={(e) => {
+                                    setPasswordPromptValue(e.target.value);
+                                    setPasswordPromptError('');
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        confirmPasswordPrompt();
+                                    }
+                                }}
+                                placeholder="Enter password"
+                                className={passwordPromptError ? 'border-red-500' : ''}
+                            />
+                            {passwordPromptError && (
+                                <p className="text-sm text-red-500 mt-1">{passwordPromptError}</p>
+                            )}
+                        </div>
+                    </div>
+                    <div className="flex justify-end gap-2 mt-6">
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                setPasswordPromptDialog({ open: false, user: null });
+                                setPasswordPromptValue('');
+                                setPasswordPromptError('');
+                            }}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            onClick={confirmPasswordPrompt}
+                            disabled={passwordHistoryLoading}
+                        >
+                            {passwordHistoryLoading ? 'Verifying...' : 'View History'}
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* Password History Dialog */}
+            <Dialog open={passwordHistoryDialog.open} onOpenChange={(open) => setPasswordHistoryDialog({ open, user: passwordHistoryDialog.user, history: [] })}>
+                <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Password History</DialogTitle>
+                        <DialogDescription>
+                            Password history for user: <strong>{passwordHistoryDialog.user?.username}</strong>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 mt-4">
+                        {passwordHistoryLoading ? (
+                            <div className="flex items-center justify-center py-8">
+                                <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+                            </div>
+                        ) : passwordHistoryDialog.history.length === 0 ? (
+                            <p className="text-sm text-muted-foreground text-center py-8">
+                                No password history found for this user.
+                            </p>
+                        ) : (
+                            <div className="space-y-3">
+                                {passwordHistoryDialog.history.map((historyItem) => (
+                                    <div
+                                        key={historyItem.id}
+                                        className={`p-4 rounded-lg border ${
+                                            historyItem.is_used
+                                                ? 'bg-muted/50 border-muted'
+                                                : 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between">
+                                            <div className="flex-1">
+                                                <div className="flex items-center gap-2 mb-2">
+                                                    <Badge variant={historyItem.is_used ? 'default' : 'destructive'}>
+                                                        {historyItem.is_used ? 'Used' : 'Default (Not Used)'}
+                                                    </Badge>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Created: {new Date(historyItem.created_at).toLocaleString()}
+                                                    </span>
+                                                    {historyItem.is_used && historyItem.updated_at && (
+                                                        <span className="text-xs text-muted-foreground">
+                                                            Used: {new Date(historyItem.updated_at).toLocaleString()}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <code className="text-sm font-mono bg-background px-2 py-1 rounded flex-1">
+                                                        {historyItem.password}
+                                                    </code>
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => handleCopyPassword(historyItem.password)}
+                                                        title="Copy Password"
+                                                    >
+                                                        {copiedPassword === historyItem.password ? (
+                                                            <Check className="h-4 w-4" />
+                                                        ) : (
+                                                            <Copy className="h-4 w-4" />
+                                                        )}
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             {/* Delete Role Alert Dialog */}
             <AlertDialog open={deleteRoleDialog.open} onOpenChange={(open) => setDeleteRoleDialog({ open, role: deleteRoleDialog.role })}>

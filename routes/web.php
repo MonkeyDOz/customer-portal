@@ -479,6 +479,10 @@ Route::post('/disbursements/comprehensive', [FinancialRequestController::class, 
 // 
 // ============================================================================
 
+// Public Customer Registration Route (accessible without authentication)
+Route::get('/customers/public/new', fn() => \Inertia\Inertia::render('Customers/PublicNew'))
+    ->name('customers.public.new');
+
 Route::middleware(['auth'])->group(function () {
     // ========================================================================
     // DASHBOARD ROUTE
@@ -950,6 +954,9 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/print', [StatementOfAccountController::class, 'print'])->name('statement-of-account.print');
             Route::get('/{id}/print', [StatementOfAccountController::class, 'print'])->name('statement-of-account.print.id');
             Route::get('/{id}', [StatementOfAccountController::class, 'show'])->name('statement-of-account.show');
+            Route::post('/send', [StatementOfAccountController::class, 'send'])
+                ->middleware('permission:statement-of-account.edit,billing-info.edit')
+                ->name('statement-of-account.send');
             Route::post('/{id}/mark-paid', [StatementOfAccountController::class, 'markAsPaid'])
         ->middleware('permission:statement-of-account.edit,billing-info.edit')
         ->name('statement-of-account.mark-paid');
@@ -1019,6 +1026,12 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/bulk-status', [AdminSettingsController::class, 'bulkUserStatus'])
                 ->middleware('permission:user-management-edit')
                 ->name('bulk-user-status');
+            Route::post('/{user}/reset-password', [AdminSettingsController::class, 'resetUserPassword'])
+                ->middleware('permission:user-management-edit')
+                ->name('reset-user-password');
+            Route::post('/{user}/password-history', [AdminSettingsController::class, 'getUserPasswordHistory'])
+                ->middleware('permission:user-management-view')
+                ->name('user-password-history');
         });
         
         // Role routes

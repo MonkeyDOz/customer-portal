@@ -7,8 +7,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { Checkbox } from '@/Components/ui/checkbox';
 import { Label } from '@/Components/ui/label';
+import { Separator } from '@/Components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
-import { FileText, Filter, Printer, Eye, Archive, CheckCircle, ArchiveRestore } from 'lucide-react';
+import { FileText, Filter, Printer, Eye, Archive, CheckCircle, ArchiveRestore, Send, X } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
@@ -23,7 +24,7 @@ import {
     AlertDialogTitle,
 } from '@/Components/ui/alert-dialog';
 
-export default function StatementOfAccountIndex({ auth, customers = [], filters = {}, invoices = [], summary = null, savedSOAs = [] }) {
+export default function StatementOfAccountIndex({ auth, customers = [], filters = {}, invoices = [], summary = null, savedSOAs = [], flash = {}, email_results = [] }) {
     const { theme } = useTheme();
     const [formState, setFormState] = useState({
         customer_code: filters.customer_code || '',
@@ -34,8 +35,11 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
     const [previewUrl, setPreviewUrl] = useState(null);
     const [markPaidDialog, setMarkPaidDialog] = useState({ open: false, soaId: null });
     const [archiveDialog, setArchiveDialog] = useState({ open: false, soaId: null });
+    const [sendSOADialog, setSendSOADialog] = useState({ open: false, sendEmail: true });
     const [selectedSOAs, setSelectedSOAs] = useState([]);
     const [visibleCount, setVisibleCount] = useState(15);
+    const [isSending, setIsSending] = useState(false);
+    const [emailResults, setEmailResults] = useState(email_results || []);
     const observerTarget = useRef(null);
 
     useEffect(() => {
@@ -44,6 +48,8 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
             date_from: filters.date_from || '',
             date_to: filters.date_to || '',
         });
+        // Clear selections when filters change
+        setSelectedSOAs([]);
     }, [filters.customer_code, filters.date_from, filters.date_to]);
 
     // Reset visible count when savedSOAs changes
@@ -124,6 +130,43 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
         }
     };
 
+    const handleSendSOA = () => {
+        if (selectedSOAs.length === 0) {
+            return;
+        }
+        setSendSOADialog({ open: true });
+    };
+
+    const confirmSendSOA = () => {
+        if (selectedSOAs.length === 0) return;
+        
+        setIsSending(true);
+        router.post(route('statement-of-account.send'), {
+            soa_ids: selectedSOAs,
+            send_email: sendSOADialog.sendEmail
+        }, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                setSendSOADialog({ open: false, sendEmail: true });
+                setSelectedSOAs([]);
+                setIsSending(false);
+                // Update email results if provided
+                if (page.props.email_results) {
+                    setEmailResults(page.props.email_results);
+                }
+                router.reload({ only: ['savedSOAs'] });
+            },
+            onError: (errors) => {
+                setIsSending(false);
+                console.error('Error sending SOA notifications:', errors);
+            },
+        });
+    };
+
+    const handleClearSelection = () => {
+        setSelectedSOAs([]);
+    };
+
     const triggerPreviewPrint = () => {
         const frame = document.getElementById('soa-preview-frame');
         if (frame?.contentWindow) {
@@ -184,16 +227,101 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                     </div>
                 </div>
 
+                {/* Success Messages */}
+                {flash?.success && (
+                    <div className="bg-green-50 border-l-4 border-green-400 p-4 rounded">
+                        <div className="flex">
+                            <div className="flex-shrink-0">
+                                <CheckCircle className="h-5 w-5 text-green-400" />
+                            </div>
+                            <div className="ml-3">
+                                <p className="text-sm font-medium text-green-800">{flash.success}</p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Error Messages */}
+                {(flash?.error || Object.keys(flash?.errors || {}).length > 0) && (
+                    <div className="bg-red-50 border-l-4 border-red-400 p-4 rounded">
+                        <div className="flex">
+                            <div className="flex-shrink-0">
+                                <X className="h-5 w-5 text-red-400" />
+                            </div>
+                            <div className="ml-3">
+                                <p className="text-sm font-medium text-red-800">
+                                    {flash?.error || Object.values(flash?.errors || {}).flat().join(', ')}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Email Results Details */}
+                {emailResults.length > 0 && (
+                    <Card className="mb-6">
+                        <CardHeader>
+                            <CardTitle>Email Notification Results</CardTitle>
+                            <CardDescription>
+                                Details about the email notifications that were sent
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="space-y-3">
+                                {emailResults.map((result, index) => (
+                                    <div
+                                        key={index}
+                                        className={`p-4 rounded-lg border ${
+                                            result.success
+                                                ? 'bg-green-50 border-green-200'
+                                                : 'bg-red-50 border-red-200'
+                                        }`}
+                                    >
+                                        <div className="flex items-start gap-3">
+                                            <div className="flex-shrink-0 mt-0.5">
+                                                {result.success ? (
+                                                    <CheckCircle className="h-5 w-5 text-green-600" />
+                                                ) : (
+                                                    <X className="h-5 w-5 text-red-600" />
+                                                )}
+                                            </div>
+                                            <div className="flex-1">
+                                                <div className="flex items-center gap-2">
+                                                    <p className={`font-semibold text-sm ${
+                                                        result.success ? 'text-green-900' : 'text-red-900'
+                                                    }`}>
+                                                        {result.customer_name} ({result.customer_code})
+                                                    </p>
+                                                </div>
+                                                <p className={`text-sm mt-1 ${
+                                                    result.success ? 'text-green-700' : 'text-red-700'
+                                                }`}>
+                                                    {result.message}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
+
                 <Card>
                     <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <Filter className="h-4 w-4" />
-                            Filter Statements
-                        </CardTitle>
-                        <CardDescription>Filter saved Statements of Account by customer</CardDescription>
+                        <CardTitle>Saved Statements of Account</CardTitle>
+                        <CardDescription>
+                            View previously generated Statements of Account from FBL5H uploads
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <form onSubmit={handleGenerate} className="space-y-6">
+                        {/* Filter Section */}
+                        <div className="mb-6 rounded-lg border bg-slate-50 p-4">
+                            <div className="mb-3 flex items-center gap-2">
+                                <Filter className="h-4 w-4 text-slate-600" />
+                                <h3 className="text-sm font-semibold text-slate-700">Filter Statements</h3>
+                            </div>
+                            <form onSubmit={handleGenerate} className="space-y-4">
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                                 <div>
                                     <Label>Customer</Label>
@@ -242,26 +370,43 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                             </div>
 
                             <div className="flex flex-wrap gap-3">
-                                <Button type="submit" variant="outline" className="gap-2">
+                                    <Button type="submit" variant="outline" size="sm" className="gap-2">
                                     <Filter className="h-4 w-4" />
                                     Apply Filter
                                 </Button>
-                                <Button type="button" variant="outline" onClick={handleReset}>
+                                    <Button type="button" variant="outline" size="sm" onClick={handleReset}>
                                     Clear Filters
+                                    </Button>
+                                </div>
+                            </form>
+                        </div>
+
+                        {selectedSOAs.length > 0 && (
+                            <div className="mb-4 flex items-center justify-between rounded-lg bg-blue-50 p-4 border border-blue-200">
+                                <div className="flex items-center gap-3">
+                                    <div className="text-sm font-medium text-blue-900">
+                                        {selectedSOAs.length} Statement{selectedSOAs.length !== 1 ? 's' : ''} selected
+                                    </div>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={handleClearSelection}
+                                        className="h-7 px-2 text-blue-700 hover:text-blue-900 hover:bg-blue-100"
+                                    >
+                                        <X className="h-4 w-4 mr-1" />
+                                        Clear
+                                    </Button>
+                                </div>
+                                <Button
+                                    onClick={handleSendSOA}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                                    disabled={isSending}
+                                >
+                                    <Send className="h-4 w-4 mr-2" />
+                                    {isSending ? 'Sending...' : 'Send SOA'}
                                 </Button>
                             </div>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Saved Statements of Account</CardTitle>
-                        <CardDescription>
-                            View previously generated Statements of Account from FBL5H uploads
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
+                        )}
                         <div className="overflow-x-auto">
                             <Table>
                                 <TableHeader>
@@ -305,32 +450,49 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                                     />
                                                 </TableCell>
                                                 <TableCell>
-                                                    <div className="text-xs text-muted-foreground">{soa.customer_code}</div>
+                                                    <div className="font-mono text-xs font-medium text-blue-600">{soa.customer_code}</div>
                                                 </TableCell>
                                                 <TableCell>
-                                                    <div>
-                                                        <div className="font-medium">{soa.customer_name}</div>
+                                                    <div className="font-medium text-slate-900">{soa.customer_name || 'N/A'}</div>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="text-sm">
+                                                        <div className="font-medium">{formatDate(soa.date_from)}</div>
+                                                        <div className="text-xs text-muted-foreground">to {formatDate(soa.date_to)}</div>
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
-                                                    {formatDate(soa.date_from)} - {formatDate(soa.date_to)}
+                                                    <div className="font-medium">{soa.records_count}</div>
+                                                    <div className="text-xs text-muted-foreground">record{soa.records_count !== 1 ? 's' : ''}</div>
                                                 </TableCell>
-                                                <TableCell>{soa.records_count}</TableCell>
-                                                <TableCell className="text-right font-medium">
+                                                <TableCell className="text-right">
+                                                    <div className="font-semibold text-green-700">
                                                     {formatCurrency(soa.total_amount)}
+                                                    </div>
+                                                    {soa.currency && soa.currency !== 'PHP' && (
+                                                        <div className="text-xs text-muted-foreground">{soa.currency}</div>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <span className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
-                                                        soa.status === 'generated' ? 'bg-blue-100 text-blue-800' :
-                                                        soa.status === 'sent' ? 'bg-yellow-100 text-yellow-800' :
-                                                        soa.status === 'paid' ? 'bg-green-100 text-green-800' :
-                                                        'bg-gray-100 text-gray-800'
+                                                    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold capitalize ${
+                                                        soa.status === 'generated' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                                                        soa.status === 'sent' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                                                        soa.status === 'paid' ? 'bg-green-50 text-green-700 border border-green-200' :
+                                                        'bg-gray-50 text-gray-700 border border-gray-200'
                                                     }`}>
+                                                        {soa.status === 'generated' && <CheckCircle className="h-3 w-3" />}
+                                                        {soa.status === 'sent' && <Send className="h-3 w-3" />}
+                                                        {soa.status === 'paid' && <CheckCircle className="h-3 w-3" />}
                                                         {soa.status}
                                                     </span>
                                                 </TableCell>
-                                                <TableCell className="text-sm text-muted-foreground">
-                                                    {new Date(soa.created_at).toLocaleDateString()}
+                                                <TableCell>
+                                                    <div className="text-sm">
+                                                        <div className="font-medium">{new Date(soa.created_at).toLocaleDateString()}</div>
+                                                        <div className="text-xs text-muted-foreground">
+                                                            {new Date(soa.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                        </div>
+                                                    </div>
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-center gap-1">
@@ -338,8 +500,8 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                                             <Button
                                                                 variant="ghost"
                                                                 size="sm"
-                                                                className="h-8 w-8 p-0"
-                                                                title="View"
+                                                                className="h-8 w-8 p-0 hover:bg-blue-50 hover:text-blue-600"
+                                                                title="View Details"
                                                             >
                                                                 <Eye className="h-4 w-4" />
                                                             </Button>
@@ -347,8 +509,8 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
-                                                            className="h-8 w-8 p-0"
-                                                            title="Print"
+                                                            className="h-8 w-8 p-0 hover:bg-slate-100"
+                                                            title="Print SOA"
                                                             onClick={() => {
                                                                 const params = new URLSearchParams({
                                                                     auto_print: '0',
@@ -363,7 +525,7 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                                             <Button
                                                                 variant="ghost"
                                                                 size="sm"
-                                                                className="h-8 w-8 p-0 text-green-600 hover:text-green-700"
+                                                                className="h-8 w-8 p-0 text-green-600 hover:text-green-700 hover:bg-green-50"
                                                                 title="Mark as Paid"
                                                                 onClick={() => handleMarkAsPaid(soa.id)}
                                                             >
@@ -374,8 +536,8 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                                             <Button
                                                                 variant="ghost"
                                                                 size="sm"
-                                                                className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700"
-                                                                title="Archive"
+                                                                className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50"
+                                                                title="Archive SOA"
                                                                 onClick={() => handleArchive(soa.id)}
                                                             >
                                                                 <Archive className="h-4 w-4" />
@@ -496,6 +658,52 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                             className="bg-orange-600 hover:bg-orange-700 text-white"
                         >
                             Yes, Archive It
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Send SOA Alert Dialog */}
+            <AlertDialog open={sendSOADialog.open} onOpenChange={(open) => setSendSOADialog({ open, sendEmail: sendSOADialog.sendEmail })}>
+                <AlertDialogContent className="max-w-md">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle className="flex items-center gap-2 text-blue-600">
+                            <Send className="h-5 w-5" />
+                            Send Statement(s) of Account
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            You are about to mark {selectedSOAs.length} Statement{selectedSOAs.length !== 1 ? 's' : ''} of Account as sent.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="py-4">
+                        <Separator className="my-4" />
+                        <div className="flex items-center space-x-3">
+                            <Checkbox
+                                id="send-email-notification"
+                                checked={sendSOADialog.sendEmail}
+                                onCheckedChange={(checked) => setSendSOADialog({ ...sendSOADialog, sendEmail: checked === true })}
+                            />
+                            <div className="flex-1">
+                                <Label
+                                    htmlFor="send-email-notification"
+                                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                                >
+                                    Send email notification to customers
+                                </Label>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                    Customers will receive an email with their Statement of Account details and download links.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isSending}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={confirmSendSOA}
+                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                            disabled={isSending}
+                        >
+                            {isSending ? 'Sending...' : `Send ${selectedSOAs.length} Statement${selectedSOAs.length !== 1 ? 's' : ''}`}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

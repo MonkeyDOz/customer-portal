@@ -69,6 +69,16 @@ Route::middleware(['guest:customer'])->prefix('customer')->name('customer.')->gr
 });
 
 Route::middleware('auth:customer')->prefix('customer')->name('customer.')->group(function () {
+    Route::get('dashboard', fn() => \Inertia\Inertia::render('Customer/Dashboard'))
+        ->name('dashboard');
+    
+    // Customer Statement of Account routes
+    Route::get('statements', [\App\Http\Controllers\Customer\CustomerStatementOfAccountController::class, 'index'])
+        ->name('statements.index');
+    
+    Route::get('statements/{id}/print', [\App\Http\Controllers\Customer\CustomerStatementOfAccountController::class, 'print'])
+        ->name('statements.print');
+    
     Route::post('logout', [CustomerLoginController::class, 'destroy'])
         ->name('logout');
 });
