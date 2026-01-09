@@ -43,7 +43,6 @@ class WorkflowController extends Controller
                     'sequence' => (int)($r->sequence ?? 0),
                     'actor_id' => (string)($r->actor_id ?? ''),
                     'actor_display_name' => (string)($r->actor_id ?? ''),
-                    'action' => (string)($r->action ?? ''),
                     'new_status' => (string)($r->new_status ?? ''),
                     'remarks' => (string)($r->remarks ?? ''),
                     'created_at' => $r->created_at,
@@ -274,8 +273,7 @@ class WorkflowController extends Controller
     public function action(Request $request)
     {
         try {
-            // First validate all required base fields
-            $rules = [
+            $validated = $request->validate([
                 'doc_type' => 'required|string',
                 'doc_number' => 'required|string',
                 'sequence' => 'required|integer|min:1',
@@ -283,10 +281,7 @@ class WorkflowController extends Controller
                 'action' => 'required|string',
                 'decision' => 'required|string|in:APPROVE,DECLINE,RETURN_REQUESTOR,RETURN_APPROVER,CANCEL,SUBMIT',
                 'remarks' => 'nullable|string|max:500',
-                'bp_code' => 'nullable|string|max:100',
-            ];
-
-            $validated = $request->validate($rules);
+            ]);
 
             $docType = $validated['doc_type'];
             $docNumber = $validated['doc_number'];
@@ -295,42 +290,19 @@ class WorkflowController extends Controller
             $action = $validated['action'];
             $decision = strtoupper($validated['decision']);
             $remarks = $validated['remarks'] ?? '';
-            $bpCode = trim($validated['bp_code'] ?? '');
 
-            // Debug logging
-            Log::info('Workflow action received', [
-                'doc_type' => $docType,
-                'doc_number' => $docNumber,
-                'sequence' => $sequence,
-                'action' => $action,
-                'decision' => $decision,
-                'bp_code' => $bpCode,
-                'bp_code_length' => strlen($bpCode),
-                'remarks' => $remarks,
-            ]);
+            // Special rule:
+            // If the current approver step is sequence 4 with action "Mis_department"
+            // and the decision is APPROVE, then remarks are REQUIRED and must contain
+            // the BP code as exactly 10 digits (numeric only).
+            if ($decision === 'APPROVE'
+                && $sequence === 4
+                && strcasecmp($action, 'Mis_department') === 0) {
 
-            // Check if this is MIS_Department approval - if so, bp_code is required
-            // Try multiple variations of the action name (case-insensitive, handle spaces/underscores/hyphens)
-            $actionLower = strtolower(trim($action));
-            $isMisDept = strpos($actionLower, 'mis') !== false && strpos($actionLower, 'department') !== false;
-            
-            Log::info('MIS Department check', [
-                'action' => $action,
-                'action_lower' => $actionLower,
-                'is_mis_dept' => $isMisDept,
-                'decision' => $decision,
-            ]);
-            if ($isMisDept && $decision === 'APPROVE') {
-                if (empty($bpCode)) {
+                if ($remarks === '' || !preg_match('/^\d{10}$/', trim($remarks))) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'BP Code is required for MIS Department approval.'
-                    ], 422);
-                }
-                if (strlen($bpCode) !== 10 || !ctype_digit($bpCode)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'BP Code must be exactly 10 digits (numbers only).'
+                        'message' => 'Remarks are required for MIS Department approval and must be exactly 10 digits (BP code).'
                     ], 422);
                 }
             }
@@ -356,7 +328,7 @@ class WorkflowController extends Controller
             $user = auth()->user();
             $decider = $user->display_name ?? $user->username ?? 'System';
 
-            return DB::transaction(function () use ($docType, $docNumber, $sequence, $actorId, $action, $decision, $newStatus, $remarks, $decider, $user, $bpCode) {
+            return DB::transaction(function () use ($docType, $docNumber, $sequence, $actorId, $action, $decision, $newStatus, $remarks, $decider, $user) {
                 // Handle CANCEL specially
                 if ($decision === 'CANCEL') {
                     // For CANCEL, validate that user is authorized (must be the requestor for sequence 1)
@@ -437,25 +409,11 @@ class WorkflowController extends Controller
                     })
                     ->where('status', 'LIKE', 'Waiting%');
 
-                // For MIS_Department, store bp_code in remarks field (for backward compatibility)
-                // The actual bp_code is stored separately in tbl_general_info
-                $remarksToStore = $remarks;
-                $actionLowerForRemarks = strtolower(trim($action));
-                $isMisDeptForRemarks = strpos($actionLowerForRemarks, 'mis') !== false && strpos($actionLowerForRemarks, 'department') !== false;
-                if ($isMisDeptForRemarks && $decision === 'APPROVE' && !empty($bpCode)) {
-                    // Store bp_code in remarks for logging purposes
-                    $remarksToStore = $bpCode;
-                    Log::info('Storing bp_code in remarks', [
-                        'bp_code' => $bpCode,
-                        'action' => $action,
-                    ]);
-                }
-
                 $affected = $processQuery->update([
                     'status' => $newStatus,
                     'decided_by' => $decider,
                     'decided_at' => now(),
-                    'remarks' => $remarksToStore,
+                    'remarks' => $remarks,
                 ]);
 
                 if ($affected === 0) {
@@ -483,171 +441,20 @@ class WorkflowController extends Controller
                 // Handle workflow progression
                 $this->handleWorkflowProgression($docType, $docNumber, $sequence, $decision);
 
-                // If MIS Department (action Mis_department) approves with a valid BP code,
+                // If MIS Department (sequence 4, action Mis_department) approves with a valid BP code,
                 // persist the BP code into tbl_general_info.bp_code for this customer.
-                $actionLowerForSave = strtolower(trim($action));
-                $isMisDeptForSave = strpos($actionLowerForSave, 'mis') !== false && strpos($actionLowerForSave, 'department') !== false;
-                
-                Log::info('Checking if should save bp_code', [
-                    'decision' => $decision,
-                    'is_mis_dept' => $isMisDeptForSave,
-                    'action' => $action,
-                    'doc_type' => $docType,
-                    'bp_code' => $bpCode,
-                    'bp_code_empty' => empty($bpCode),
-                ]);
-                
                 if ($decision === 'APPROVE'
-                    && $isMisDeptForSave
-                    && $docType === 'CSTMR'
-                    && !empty($bpCode)) {
-                    // bpCode is already validated above, so we can safely save it
-                    try {
-                        // Check if record exists
-                        $exists = DB::table('tbl_general_info')
+                    && $sequence === 4
+                    && strcasecmp($action, 'Mis_department') === 0
+                    && $docType === 'CSTMR') {
+
+                    $trimmedRemarks = trim($remarks);
+                    if (preg_match('/^\d{10}$/', $trimmedRemarks)) {
+                        $bpCode = $trimmedRemarks; // 10-digit BP code
+
+                        DB::table('tbl_general_info')
                             ->where('doc_id', $docNumber)
-                            ->exists();
-                        
-                        if ($exists) {
-                            $updated = DB::table('tbl_general_info')
-                                ->where('doc_id', $docNumber)
-                                ->update(['bp_code' => $bpCode]);
-                            
-                            if ($updated > 0) {
-                                Log::info("Successfully updated bp_code in tbl_general_info", [
-                                    'doc_number' => $docNumber,
-                                    'bp_code' => $bpCode,
-                                    'rows_updated' => $updated,
-                                ]);
-                            } else {
-                                Log::warning("No rows updated when updating bp_code in tbl_general_info", [
-                                    'doc_number' => $docNumber,
-                                    'bp_code' => $bpCode,
-                                ]);
-                            }
-                        } else {
-                            Log::warning("Cannot update bp_code in tbl_general_info. Record with doc_id not found", [
-                                'doc_number' => $docNumber,
-                                'bp_code' => $bpCode,
-                            ]);
-                        }
-                    } catch (\Throwable $e) {
-                        Log::error("Error updating bp_code in tbl_general_info: " . $e->getMessage(), [
-                            'doc_number' => $docNumber,
-                            'bp_code' => $bpCode,
-                            'error' => $e->getMessage(),
-                            'trace' => $e->getTraceAsString(),
-                        ]);
-                    }
-                    
-                    // Ensure the bp_code is recorded in work_flow_action_log.remarks field
-                    // Note: work_flow_action_log does NOT have a bp_code column - we store it in remarks
-                    // The database trigger should have created the log entry when we updated work_flow_process
-                    // We update the log entry directly to ensure bp_code is saved in the remarks field
-                    try {
-                        $workflowType = DB::table('work_flow_type')
-                            ->where('type_code', $docType)
-                            ->where('is_active', 1)
-                            ->first();
-                        
-                        // Find the most recent log entry for this workflow action
-                        // The trigger should have run synchronously since we're in a transaction
-                        $logQuery = DB::table('work_flow_action_log')
-                            ->where('doc_type', $docType)
-                            ->where('doc_number', $docNumber)
-                            ->where('sequence', $sequence)
-                            ->where('new_status', 'Approved')
-                            ->orderBy('created_at', 'desc')
-                            ->orderBy('id', 'desc');
-                        
-                        if ($workflowType) {
-                            $logQuery->where('work_flow_type_id', $workflowType->id);
-                        }
-                        
-                        // Get all matching entries and filter by action (case-insensitive) in PHP
-                        $logEntries = $logQuery->get();
-                        $latestLog = null;
-                        $actionLowerForLog = strtolower(trim($action));
-                        
-                        foreach ($logEntries as $entry) {
-                            $entryAction = strtolower(trim($entry->action ?? ''));
-                            if ($entryAction === $actionLowerForLog) {
-                                $latestLog = $entry;
-                                break;
-                            }
-                        }
-                        
-                        if ($latestLog && isset($latestLog->id)) {
-                            // Update the remarks field to ensure bp_code is recorded
-                            $updated = DB::table('work_flow_action_log')
-                                ->where('id', $latestLog->id)
-                                ->update(['remarks' => $bpCode]);
-                            
-                            if ($updated > 0) {
-                                Log::info("Updated work_flow_action_log with bp_code in remarks", [
-                                    'log_id' => $latestLog->id,
-                                    'doc_number' => $docNumber,
-                                    'sequence' => $sequence,
-                                    'action' => $action,
-                                    'bp_code' => $bpCode,
-                                ]);
-                            } else {
-                                Log::warning("Failed to update work_flow_action_log with bp_code", [
-                                    'log_id' => $latestLog->id,
-                                    'doc_number' => $docNumber,
-                                    'sequence' => $sequence,
-                                    'action' => $action,
-                                ]);
-                            }
-                        } else {
-                            // If no log entry found, wait a moment and try again (trigger might be async)
-                            // Or the trigger might use different criteria
-                            usleep(100000); // Wait 100ms for trigger to complete
-                            
-                            $retryLog = $logQuery->first();
-                            if ($retryLog && isset($retryLog->id)) {
-                                $entryAction = strtolower(trim($retryLog->action ?? ''));
-                                if ($entryAction === $actionLowerForLog) {
-                                    $updated = DB::table('work_flow_action_log')
-                                        ->where('id', $retryLog->id)
-                                        ->update(['remarks' => $bpCode]);
-                                    
-                                    if ($updated > 0) {
-                                        Log::info("Updated work_flow_action_log with bp_code in remarks (retry)", [
-                                            'log_id' => $retryLog->id,
-                                            'doc_number' => $docNumber,
-                                            'sequence' => $sequence,
-                                            'action' => $action,
-                                            'bp_code' => $bpCode,
-                                        ]);
-                                    }
-                                } else {
-                                    Log::warning("Could not find matching work_flow_action_log entry to update with bp_code", [
-                                        'doc_number' => $docNumber,
-                                        'sequence' => $sequence,
-                                        'action' => $action,
-                                        'action_lower' => $actionLowerForLog,
-                                        'found_action' => $retryLog->action ?? 'null',
-                                        'bp_code' => $bpCode,
-                                    ]);
-                                }
-                            } else {
-                                Log::warning("Could not find work_flow_action_log entry to update with bp_code", [
-                                    'doc_number' => $docNumber,
-                                    'sequence' => $sequence,
-                                    'action' => $action,
-                                    'bp_code' => $bpCode,
-                                    'note' => 'Trigger may have created entry with different criteria or not run yet',
-                                ]);
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                        Log::error("Error updating work_flow_action_log with bp_code: " . $e->getMessage(), [
-                            'doc_number' => $docNumber,
-                            'bp_code' => $bpCode,
-                            'error' => $e->getMessage(),
-                            'trace' => $e->getTraceAsString(),
-                        ]);
+                            ->update(['bp_code' => $bpCode]);
                     }
                 }
 
@@ -690,26 +497,10 @@ class WorkflowController extends Controller
                 'errors' => $e->errors()
             ], 422);
         } catch (\Throwable $e) {
-            $errorDetails = [
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-                'request_data' => $request->except(['password', 'token']),
-            ];
-            
-            Log::error('Failed to process workflow action', $errorDetails);
-            
+            Log::error('Failed to process workflow action: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => config('app.debug') 
-                    ? 'Failed to process workflow action: ' . $e->getMessage() . ' (Line: ' . $e->getLine() . ' in ' . basename($e->getFile()) . ')'
-                    : 'Failed to process workflow action. Please try again.',
-                'debug' => config('app.debug') ? [
-                    'file' => basename($e->getFile()),
-                    'line' => $e->getLine(),
-                    'message' => $e->getMessage(),
-                ] : null,
+                'message' => 'Failed to process workflow action: ' . $e->getMessage()
             ], 500);
         }
     }

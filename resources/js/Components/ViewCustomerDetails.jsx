@@ -1544,18 +1544,15 @@ const allFieldNames = [
                         {(() => {
                           // Transaction history is now ordered DESC by datetime (newest first)
                           // This shows step-by-step progression from most recent to oldest
-                          
-                          // Helper function to format action name (replace underscores with spaces, capitalize)
-                          const formatActionName = (action) => {
-                            if (!action) return null
-                            return String(action)
-                              .replace(/_/g, ' ')
-                              .replace(/\b\w/g, l => l.toUpperCase())
+                          const sequenceNames = {
+                            1: 'Request Submission',
+                            2: 'Cost Center Approval',
+                            3: 'Accounting Review',
+                            4: 'Accounting Approval',
+                            5: 'Controller Review',
+                            6: 'Cashier Processing'
                           }
 
-                          // Track action names per sequence (use the first action we see for each sequence)
-                          const sequenceActionMap = {}
-                          
                           // Display all history entries in descending order (newest first)
                           // This provides a clear step-by-step view of what happened
                           let currentSequence = null
@@ -1565,12 +1562,6 @@ const allFieldNames = [
                             const actor = txn.actor_display_name || txn.actor_id || 'Unknown'
                             const remarks = txn.remarks || ''
                             const createdAt = txn.created_at || ''
-                            const action = txn.action || ''
-
-                            // Store action name for this sequence if not already stored
-                            if (sequence && action && !sequenceActionMap[sequence]) {
-                              sequenceActionMap[sequence] = formatActionName(action)
-                            }
 
                             const showStepName = (currentSequence !== sequence)
                             currentSequence = sequence
@@ -1677,9 +1668,7 @@ const allFieldNames = [
                                   theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
                                 }`}>
                                   {showStepName && (
-                                    <strong>
-                                      {sequenceActionMap[sequence] || formatActionName(action) || `Step ${sequence}`}
-                                    </strong>
+                                    <strong>{sequenceNames[sequence] || `Step ${sequence}`}</strong>
                                   )}
                                 </td>
                                 <td className={`px-4 py-3 border ${
