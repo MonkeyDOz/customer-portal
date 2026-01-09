@@ -1,0 +1,16 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    
+    # Get the base directory from the request
+    RewriteBase /it-ticket/customer-portal/
+    
+    # Redirect everything that doesn't start with /public/ to /public/
+    RewriteCond %{REQUEST_URI} !^/it-ticket/customer-portal/public/
+    RewriteCond %{REQUEST_URI} !^/it-ticket/customer-portal/public
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ public/$1 [L]
+    
+    # Redirect root to public
+    RewriteRule ^$ public/ [L]
+</IfModule>
