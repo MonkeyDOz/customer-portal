@@ -8,8 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Checkbox } from '@/Components/ui/checkbox';
 import { Label } from '@/Components/ui/label';
 import { Separator } from '@/Components/ui/separator';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
-import { FileText, Filter, Printer, Eye, Archive, CheckCircle, ArchiveRestore, Send, X } from 'lucide-react';
+import { FileText, Filter, Printer, Eye, Archive, CheckCircle, ArchiveRestore, Send, X, Search, ChevronDown, Check } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
@@ -41,6 +40,9 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
     const [isSending, setIsSending] = useState(false);
     const [emailResults, setEmailResults] = useState(email_results || []);
     const observerTarget = useRef(null);
+    const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
+    const [customerSearchTerm, setCustomerSearchTerm] = useState('');
+    const customerDropdownRef = useRef(null);
 
     useEffect(() => {
         setFormState({
@@ -79,6 +81,40 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
             }
         };
     }, [savedSOAs, visibleCount]);
+
+    // Close customer dropdown when clicking outside
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target)) {
+                setIsCustomerDropdownOpen(false);
+                setCustomerSearchTerm('');
+            }
+        };
+
+        if (isCustomerDropdownOpen) {
+            document.addEventListener('mousedown', handleClickOutside);
+        }
+
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, [isCustomerDropdownOpen]);
+
+    // Filter customers based on search term
+    const filteredCustomers = customers.filter((customer) => {
+        if (!customerSearchTerm) return true;
+        const searchLower = customerSearchTerm.toLowerCase();
+        const customerName = (customer.customer_name || '').toLowerCase();
+        const customerCode = (customer.customer_code || '').toLowerCase();
+        return customerName.includes(searchLower) || customerCode.includes(searchLower);
+    });
+
+    // Get selected customer display name
+    const getSelectedCustomerDisplay = () => {
+        if (!formState.customer_code) return 'All customers';
+        const selectedCustomer = customers.find(c => c.customer_code === formState.customer_code);
+        return selectedCustomer ? (selectedCustomer.customer_name || selectedCustomer.customer_code) : 'All customers';
+    };
 
     const handleGenerate = (event) => {
         event.preventDefault();
@@ -323,30 +359,133 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                             </div>
                             <form onSubmit={handleGenerate} className="space-y-4">
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                                <div>
+                                <div className="relative" ref={customerDropdownRef}>
                                     <Label>Customer</Label>
-                                    <Select
-                                        value={formState.customer_code || 'all'}
-                                        onValueChange={(value) => updateField('customer_code', value === 'all' ? '' : value)}
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsCustomerDropdownOpen(!isCustomerDropdownOpen)}
+                                        className={`flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${
+                                            !formState.customer_code ? 'text-muted-foreground' : ''
+                                        }`}
                                     >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="All customers" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="all">All customers</SelectItem>
-                                            {customers.length === 0 ? (
-                                                <SelectItem value="no-customers" disabled>
-                                                    No customers found
-                                                </SelectItem>
-                                            ) : (
-                                                customers.map((customer) => (
-                                                    <SelectItem key={customer.customer_code} value={customer.customer_code}>
-                                                        {customer.customer_name || customer.customer_code}
-                                                    </SelectItem>
-                                                ))
-                                            )}
-                                        </SelectContent>
-                                    </Select>
+                                        <span className="truncate text-left">
+                                            {getSelectedCustomerDisplay()}
+                                        </span>
+                                        <ChevronDown className={`h-4 w-4 opacity-50 transition-transform ${isCustomerDropdownOpen ? 'rotate-180' : ''}`} />
+                                    </button>
+
+                                    {isCustomerDropdownOpen && (
+                                        <>
+                                            <div 
+                                                className="fixed inset-0 z-[40]" 
+                                                onClick={() => {
+                                                    setIsCustomerDropdownOpen(false);
+                                                    setCustomerSearchTerm('');
+                                                }}
+                                            />
+                                            <div className={`absolute z-50 w-full mt-1 rounded-md border shadow-lg max-h-[300px] overflow-hidden ${
+                                                theme === 'dark'
+                                                    ? 'border-slate-600 bg-slate-800'
+                                                    : 'border-gray-300 bg-white'
+                                            }`}>
+                                                {/* Search Input */}
+                                                <div className={`p-3 border-b ${
+                                                    theme === 'dark' ? 'border-slate-700' : 'border-gray-200'
+                                                }`}>
+                                                    <div className="relative">
+                                                        <Search className={`absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 ${
+                                                            theme === 'dark' ? 'text-slate-400' : 'text-gray-400'
+                                                        }`} />
+                                                        <Input
+                                                            type="text"
+                                                            placeholder="Search customers..."
+                                                            value={customerSearchTerm}
+                                                            onChange={(e) => setCustomerSearchTerm(e.target.value)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            onFocus={(e) => e.stopPropagation()}
+                                                            className={`pl-10 text-sm ${
+                                                                theme === 'dark'
+                                                                    ? 'border-slate-600 bg-slate-700 text-slate-200'
+                                                                    : 'border-gray-300 bg-white text-gray-900'
+                                                            }`}
+                                                            autoFocus
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                {/* Customer List */}
+                                                <div className="max-h-[240px] overflow-y-auto">
+                                                    {/* All customers option */}
+                                                    <div
+                                                        className={`relative flex w-full cursor-pointer select-none items-center rounded-sm px-3 py-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground ${
+                                                            !formState.customer_code
+                                                                ? 'bg-accent text-accent-foreground'
+                                                                : ''
+                                                        }`}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            updateField('customer_code', '');
+                                                            setIsCustomerDropdownOpen(false);
+                                                            setCustomerSearchTerm('');
+                                                        }}
+                                                    >
+                                                        <span className="absolute right-2 flex h-3.5 w-3.5 items-center justify-center">
+                                                            {!formState.customer_code && (
+                                                                <Check className="h-4 w-4" />
+                                                            )}
+                                                        </span>
+                                                        <span className="flex-1">All customers</span>
+                                                    </div>
+
+                                                    {/* Filtered customers */}
+                                                    {filteredCustomers.length === 0 ? (
+                                                        <div className={`p-3 text-center text-sm ${
+                                                            theme === 'dark' ? 'text-slate-400' : 'text-gray-500'
+                                                        }`}>
+                                                            {customerSearchTerm ? 'No customers found matching your search' : 'No customers available'}
+                                                        </div>
+                                                    ) : (
+                                                        filteredCustomers.map((customer) => (
+                                                            <div
+                                                                key={customer.customer_code}
+                                                                className={`relative flex w-full cursor-pointer select-none items-center rounded-sm px-3 py-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground ${
+                                                                    formState.customer_code === customer.customer_code
+                                                                        ? 'bg-accent text-accent-foreground'
+                                                                        : ''
+                                                                }`}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    updateField('customer_code', customer.customer_code);
+                                                                    setIsCustomerDropdownOpen(false);
+                                                                    setCustomerSearchTerm('');
+                                                                }}
+                                                            >
+                                                                <span className="absolute right-2 flex h-3.5 w-3.5 items-center justify-center">
+                                                                    {formState.customer_code === customer.customer_code && (
+                                                                        <Check className="h-4 w-4" />
+                                                                    )}
+                                                                </span>
+                                                                <div className="flex-1 min-w-0">
+                                                                    <div className={`font-medium truncate ${
+                                                                        theme === 'dark' ? 'text-slate-100' : 'text-gray-900'
+                                                                    }`}>
+                                                                        {customer.customer_name || customer.customer_code}
+                                                                    </div>
+                                                                    {customer.customer_name && customer.customer_code && (
+                                                                        <div className={`text-xs truncate ${
+                                                                            theme === 'dark' ? 'text-slate-400' : 'text-gray-500'
+                                                                        }`}>
+                                                                            {customer.customer_code}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        ))
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
                                 <div>
                                     <Label htmlFor="date_from">Date From</Label>

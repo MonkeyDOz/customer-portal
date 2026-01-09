@@ -175,6 +175,7 @@ export default function ViewCustomerDetails({ customer }) {
   const [showReturnRequestorConfirm, setShowReturnRequestorConfirm] = useState(false)
   const [showReturnApproverConfirm, setShowReturnApproverConfirm] = useState(false)
   const [remarks, setRemarks] = useState('')
+  const [bpCode, setBpCode] = useState('')
   const [pendingAction, setPendingAction] = useState(null)
   const [transactionHistoryCollapsed, setTransactionHistoryCollapsed] = useState(false)
   const [transactionHistory, setTransactionHistory] = useState([])
@@ -752,16 +753,40 @@ const allFieldNames = [
       return
     }
 
+    // Check if this is MIS_Department action
+    const isMisDept = String(approverInfo.action || '').toLowerCase() === 'mis_department'
+    
     try {
-      const { data } = await api.post('/api/workflow/action', {
+      const payload = {
         doc_type: 'CSTMR',
         doc_number: customer.doc_id,
         sequence: activeSequence,
         actor_id: approverInfo.actor_id,
         action: approverInfo.action,
         decision: decision,
-        remarks: remarks || null,
+      }
+
+      // For MIS_Department approval, send bp_code; otherwise send remarks
+      // Always send both fields, but set the appropriate one based on action
+      if (isMisDept && decision === 'APPROVE') {
+        payload.bp_code = bpCode || null
+        payload.remarks = null // Don't send remarks for MIS_Department approval
+      } else {
+        payload.remarks = remarks || null
+        payload.bp_code = null // Don't send bp_code for non-MIS_Department actions
+      }
+
+      // Debug logging
+      console.log('Sending workflow action:', {
+        action: approverInfo.action,
+        isMisDept,
+        decision,
+        bp_code: payload.bp_code,
+        bp_code_length: payload.bp_code ? payload.bp_code.length : 0,
+        payload
       })
+
+      const { data } = await api.post('/api/workflow/action', payload)
 
       // Reload page to reflect changes
       window.location.reload()
@@ -769,7 +794,7 @@ const allFieldNames = [
       console.error(e)
       alert(e?.message || 'Failed to process action')
     }
-  }, [activeSequence, customer?.doc_id, getCurrentApproverInfo, remarks])
+  }, [activeSequence, customer?.doc_id, getCurrentApproverInfo, remarks, bpCode])
 
   const handleApprove = useCallback(() => {
     setPendingAction('APPROVE')
@@ -800,6 +825,7 @@ const allFieldNames = [
     handleWorkflowAction(pendingAction)
     setPendingAction(null)
     setRemarks('')
+    setBpCode('')
   }, [pendingAction, handleWorkflowAction])
   
   const handleViewFile = useCallback(async (fileValue, fieldName) => {
@@ -1763,7 +1789,10 @@ const allFieldNames = [
       {/* Approve confirmation */}
       <Dialog open={showApproveConfirm} onOpenChange={(open) => {
         setShowApproveConfirm(open)
-        if (!open) setRemarks('')
+        if (!open) {
+          setRemarks('')
+          setBpCode('')
+        }
       }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -1774,40 +1803,66 @@ const allFieldNames = [
           </DialogHeader>
           {(() => {
             const approverInfo = getCurrentApproverInfo()
-            const isMisDeptSeq4 =
-              activeSequence === 4 &&
+            const isMisDept =
               approverInfo &&
               String(approverInfo.action || '').toLowerCase() === 'mis_department'
 
             // BP code must be exactly 10 digits (numeric only)
             const bpPattern = /^\d{10}$/
-            const remarksTrimmed = (remarks || '').trim()
-            const isBpValid = !isMisDeptSeq4 || bpPattern.test(remarksTrimmed)
+            const bpCodeTrimmed = (bpCode || '').trim()
+            const isBpValid = !isMisDept || bpPattern.test(bpCodeTrimmed)
 
             return (
               <>
                 <div className="mt-4">
-                  <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
-                    {isMisDeptSeq4
-                      ? 'Remarks (Required - enter 10-digit BP code)'
-                      : 'Remarks (Optional)'}
-                  </label>
-                  <textarea
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
-                      theme === 'dark' 
-                        ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
-                        : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-                    }`}
-                    rows={3}
-                    placeholder={isMisDeptSeq4 ? 'Example: 1234567890' : 'Enter remarks...'}
-                    maxLength={isMisDeptSeq4 ? 10 : 500}
-                  />
-                  {isMisDeptSeq4 && !isBpValid && (
-                    <p className="mt-2 text-xs text-red-500">
-                      For MIS Department approval (sequence 4), remarks must be exactly 10 digits (BP code, numbers only).
-                    </p>
+                  {isMisDept ? (
+                    <>
+                      <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+                        BP Code <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={bpCode}
+                        onChange={(e) => {
+                          // Only allow numeric input
+                          const value = e.target.value.replace(/\D/g, '')
+                          if (value.length <= 10) {
+                            setBpCode(value)
+                          }
+                        }}
+                        className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                          theme === 'dark' 
+                            ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                            : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+                        }`}
+                        placeholder="Enter 10-digit BP code (e.g., 1234567890)"
+                        maxLength={10}
+                        required
+                      />
+                      {!isBpValid && (
+                        <p className="mt-2 text-xs text-red-500">
+                          BP Code is required and must be exactly 10 digits (numbers only).
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+                        Remarks (Optional)
+                      </label>
+                      <textarea
+                        value={remarks}
+                        onChange={(e) => setRemarks(e.target.value)}
+                        className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                          theme === 'dark' 
+                            ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                            : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+                        }`}
+                        rows={3}
+                        placeholder="Enter remarks..."
+                        maxLength={500}
+                      />
+                    </>
                   )}
                 </div>
                 <DialogFooter className="flex-col sm:flex-row gap-2 mt-4">
@@ -1816,6 +1871,7 @@ const allFieldNames = [
                     onClick={() => {
                       setShowApproveConfirm(false)
                       setRemarks('')
+                      setBpCode('')
                     }}
                     className="w-full sm:w-auto"
                   >
