@@ -69,7 +69,7 @@ return [
             'model' => App\Models\SysUser::class,
         ],
         'customers' => [
-            'driver' => 'eloquent',
+            'driver' => 'customer',
             'model' => App\Models\CustomerAccount::class,
         ],
 

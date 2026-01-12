@@ -129,7 +129,7 @@ export default function Dashboard({ auth }) {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold">$45,231.89</div>
+              <div className="text-3xl font-bold">₱45,231.89</div>
               <p className="text-xs text-slate-300 flex items-center gap-1">
                 <TrendingUp className="h-3 w-3" />
                 +20.1% from last month

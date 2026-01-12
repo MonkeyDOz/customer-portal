@@ -24,7 +24,8 @@ import {
   Copy,
   Check,
   History,
-  Users
+  Users,
+  GitBranch
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/Components/ui/tooltip'
@@ -621,6 +622,11 @@ const allFieldNames = [
     setEditedData({})
   }, [])
 
+  const handleGenerateBranch = useCallback(() => {
+    // TODO: Implement branch generation logic
+    console.log('Generate branch for customer:', customer?.doc_id)
+  }, [customer])
+
   const handleSave = useCallback(async () => {
     try {
       const payload = {}
@@ -1042,6 +1048,14 @@ const allFieldNames = [
               
               {/* Edit Controls */}
               <div className="flex items-center gap-2 ml-auto">
+                {/* Generate Branch button - always visible regardless of approval status */}
+                <Button
+                  onClick={handleGenerateBranch}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-colors duration-200 bg-purple-600 hover:bg-purple-700 text-white border-purple-600 hover:border-purple-700"
+                >
+                  <GitBranch className="h-4 w-4" />
+                  Generate Branch
+                </Button>
                 {canEdit() && (
                   <>
                     {!isEditing ? (
