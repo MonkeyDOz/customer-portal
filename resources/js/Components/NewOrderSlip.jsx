@@ -45,6 +45,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
   const [showPrintPreview, setShowPrintPreview] = useState(false)
   const [showConfirmationModal, setShowConfirmationModal] = useState(false)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
+  const [createdOrderSlip, setCreatedOrderSlip] = useState(null)
   const [signatureModal, setSignatureModal] = useState(null) // 'prepared', 'checked', 'approved', 'received'
   const [signatures, setSignatures] = useState({
     prepared: null,
@@ -56,10 +57,10 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
   const [articleSearchTerms, setArticleSearchTerms] = useState({}) // Track search terms for each article
   const [dropdownPosition, setDropdownPosition] = useState({}) // Track dropdown positions
   const dropdownRefs = useRef({}) // Refs for dropdown inputs
-  const [branchOptions, setBranchOptions] = useState([]) // Store branch options from API
-  const [isLoadingBranches, setIsLoadingBranches] = useState(false)
+  const [customerOptions, setCustomerOptions] = useState([]) // Store customer options from API
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState(false)
   const [formData, setFormData] = useState({
-    branch: '',
+    customer: '',
     seriesNumber: '',
     vendorCode: '200508',
     vendorName: "CARMEN'S BEST",
@@ -95,8 +96,8 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
-  const handleBranchChange = (value) => {
-    handleInputChange('branch', value)
+  const handleCustomerChange = (value) => {
+    handleInputChange('customer', value)
   }
 
   const handleArticleChange = (index, field, value) => {
@@ -143,20 +144,41 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
   const validateForm = () => {
     setErrorMessage('')
 
-    if (!formData.branch || formData.branch.trim() === '') {
+    if (!formData.customer || formData.customer.trim() === '') {
       setErrorMessage('Branch is required.')
+      return { valid: false, validArticles: [] }
+    }
+
+    // Check for duplicate article descriptions
+    const descriptionCounts = {}
+    formData.articles.forEach((article, index) => {
+      if (article.articleDescription && article.articleDescription.trim() !== '') {
+        const desc = article.articleDescription.trim()
+        if (!descriptionCounts[desc]) {
+          descriptionCounts[desc] = []
+        }
+        descriptionCounts[desc].push(index + 1)
+      }
+    })
+
+    const duplicateDescriptions = Object.entries(descriptionCounts)
+      .filter(([desc, indices]) => indices.length > 1)
+      .map(([desc, indices]) => `Article Description "${desc}" is used in rows: ${indices.join(', ')}`)
+
+    if (duplicateDescriptions.length > 0) {
+      alert('Duplicate article descriptions found:\n\n' + duplicateDescriptions.join('\n'))
       return { valid: false, validArticles: [] }
     }
 
     // Validate articles - all fields except articleNo, endingInvtyQty, and endingInvtyUom are required
     const validationErrors = []
     const validArticles = formData.articles.filter((article, index) => {
-      const hasData = article.articleDescription || 
+      const hasData = article.articleDescription ||
                      article.salesOrderQty ||
                      article.salesOrderUom
-      
+
       if (!hasData) return false
-      
+
       // Check required fields (all except articleNo, endingInvtyQty, and endingInvtyUom)
       const missingFields = []
       if (!article.articleDescription || article.articleDescription.trim() === '') {
@@ -168,12 +190,12 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
       if (!article.salesOrderUom || article.salesOrderUom.trim() === '') {
         missingFields.push('Sales Order UOM')
       }
-      
+
       if (missingFields.length > 0) {
         validationErrors.push(`Article ${index + 1}: Missing ${missingFields.join(', ')}`)
         return false
       }
-      
+
       return true
     })
 
@@ -214,8 +236,10 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
       }
 
       // Prepare data for submission
+      // Get the selected customer's invoice_name for the branch field
+      const selectedCustomer = customerOptions.find(c => String(c.id) === String(formData.customer));
       const orderSlipData = {
-        branch: formData.branch,
+        branch: selectedCustomer ? selectedCustomer.invoice_name : formData.customer,
         seriesNumber: formData.seriesNumber,
         vendorCode: formData.vendorCode,
         vendorName: formData.vendorName,
@@ -223,30 +247,34 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
       }
       
       console.log('Submitting order slip:', orderSlipData)
-      
-      // Submit form data using Inertia router
-      router.post('/order-slips', orderSlipData, {
-        onSuccess: () => {
-          console.log('Order slip created successfully!')
+
+      // Submit form data using fetch to handle JSON response properly
+      fetch('/order-slips', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+        },
+        body: JSON.stringify(orderSlipData)
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          console.log('Order slip created successfully!', data)
           setErrorMessage('')
           setIsSubmitting(false)
+          setCreatedOrderSlip(data.orderSlip)
           setShowSuccessModal(true)
-        },
-        onError: (errors) => {
-          console.error('Validation errors:', errors)
-          // Get the first error message
-          const firstError = errors.error || 
-                           errors.branch || 
-                           errors.vendorCode || 
-                           errors.articles || 
-                           Object.values(errors)[0] || 
-                           'Failed to create order slip. Please check the form and try again.'
-          setErrorMessage(firstError)
-          setIsSubmitting(false)
-        },
-        onFinish: () => {
-          setIsSubmitting(false)
+        } else {
+          throw new Error(data.message || 'Failed to create order slip')
         }
+      })
+      .catch(error => {
+        console.error('Error creating order slip:', error)
+        setErrorMessage(error.message || 'Failed to create order slip. Please check the form and try again.')
+        setIsSubmitting(false)
       })
     } catch (error) {
       console.error('Error creating stock order slip:', error)
@@ -393,47 +421,47 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
     }
   }, [showPrintPreview, formData])
 
-  // Fetch branches on component mount
+  // Fetch customers on component mount
   useEffect(() => {
-    const fetchBranches = async () => {
+    const fetchCustomers = async () => {
       try {
-        setIsLoadingBranches(true)
-        const response = await fetch('/api/branches')
+        setIsLoadingCustomers(true)
+        const response = await fetch('/api/general-infos')
         const result = await response.json()
-        
+
         if (result.success) {
-          // Filter branches to only include those with a bp_code value
-          const branchesWithBpCode = result.data.filter(branch => 
-            branch.bp_code !== null && 
-            branch.bp_code !== undefined && 
-            branch.bp_code !== ''
+          // Filter customers to only include those with invoice_name
+          const customersWithInvoiceName = result.data.filter(customer =>
+            customer.invoice_name !== null &&
+            customer.invoice_name !== undefined &&
+            customer.invoice_name !== ''
           )
-          
-          // Create unique keys for branches
-          const branchesWithKeys = branchesWithBpCode.map((branch, index) => {
-            const code = String(branch.bp_code)
-            const name = String(branch.invoice_name || '')
-            // Create a unique identifier combining bp_code, invoice_name, and index
-            const uniqueId = `branch-${code}-${name}-${index}`
-            
+
+          // Create unique keys for customers
+          const customersWithKeys = customersWithInvoiceName.map((customer, index) => {
+            const id = String(customer.id)
+            const name = String(customer.invoice_name || '')
+            // Create a unique identifier combining id and invoice_name
+            const uniqueId = `customer-${id}-${name}-${index}`
+
             return {
-              ...branch,
+              ...customer,
               uniqueId: uniqueId
             }
           })
-          
-          setBranchOptions(branchesWithKeys)
+
+          setCustomerOptions(customersWithKeys)
         } else {
-          console.error('Failed to fetch branches:', result.message)
+          console.error('Failed to fetch customers:', result.message)
         }
       } catch (error) {
-        console.error('Error fetching branches:', error)
+        console.error('Error fetching customers:', error)
       } finally {
-        setIsLoadingBranches(false)
+        setIsLoadingCustomers(false)
       }
     }
 
-    fetchBranches()
+    fetchCustomers()
   }, [])
 
   // Display errors from page props
@@ -533,26 +561,26 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                   Branch <span className="text-red-500">*</span>
                 </Label>
                 <Select
-                  value={formData.branch || undefined}
+                  value={formData.customer || undefined}
                   onValueChange={(value) => {
-                    handleBranchChange(value)
+                    handleCustomerChange(value)
                   }}
-                  disabled={isLoadingBranches}
+                  disabled={isLoadingCustomers}
                 >
                   <SelectTrigger className={`transition-colors duration-200 ${
-                    theme === 'dark' 
-                      ? 'bg-slate-700 border-slate-600 text-slate-100' 
+                    theme === 'dark'
+                      ? 'bg-slate-700 border-slate-600 text-slate-100'
                       : 'bg-white border-slate-300'
                   }`}>
-                    <SelectValue placeholder={isLoadingBranches ? "Loading branches..." : "Select branch"} />
+                    <SelectValue placeholder={isLoadingCustomers ? "Loading branches..." : "Select branch"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {branchOptions.map((branch) => (
-                      <SelectItem key={branch.uniqueId || `branch-${branch.bp_code}-${branch.invoice_name}`} value={String(branch.bp_code)}>
-                        {branch.bp_code} - {branch.invoice_name}
+                    {customerOptions.map((customer) => (
+                      <SelectItem key={customer.uniqueId || `customer-${customer.id}-${customer.invoice_name}`} value={String(customer.id)}>
+                        {customer.invoice_name}
                       </SelectItem>
                     ))}
-                    {branchOptions.length === 0 && !isLoadingBranches && (
+                    {customerOptions.length === 0 && !isLoadingCustomers && (
                       <SelectItem value="no-branches" disabled>No branches available</SelectItem>
                     )}
                   </SelectContent>
@@ -777,10 +805,21 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                                     <div className="p-1">
                                       {(() => {
                                         const searchTerm = (articleSearchTerms[index] || '').toLowerCase()
-                                        const filtered = articleDescriptions.filter(desc => 
-                                          desc.toLowerCase().includes(searchTerm)
-                                        )
-                                        
+                                        const filtered = articleDescriptions.filter(desc => {
+                                          // Filter by search term
+                                          if (!desc.toLowerCase().includes(searchTerm)) {
+                                            return false
+                                          }
+
+                                          // Exclude descriptions that are already selected in other rows
+                                          // But allow the current row to keep its current value
+                                          const isAlreadySelected = formData.articles.some((article, articleIndex) =>
+                                            articleIndex !== index && article.articleDescription === desc
+                                          )
+
+                                          return !isAlreadySelected
+                                        })
+
                                         if (filtered.length === 0) {
                                           return (
                                             <div className={`px-2 py-3 text-sm text-center ${
@@ -790,7 +829,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                                             </div>
                                           )
                                         }
-                                        
+
                                         return filtered.map((desc, descIndex) => (
                                           <div
                                             key={descIndex}
@@ -979,7 +1018,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
               </Button>
               <Button
                 type="submit"
-                disabled={isSubmitting || !formData.branch || !formData.vendorCode || formData.articles.length === 0}
+                disabled={isSubmitting || !formData.customer || !formData.vendorCode || formData.articles.length === 0}
                 className={`gap-2 transition-colors duration-200 ${
                   theme === 'dark' 
                     ? 'bg-slate-700 hover:bg-slate-600 text-slate-100' 
@@ -998,7 +1037,7 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
       <Dialog open={showPrintPreview} onOpenChange={setShowPrintPreview}>
         <DialogContent 
           className="max-w-5xl max-h-[90vh] overflow-auto"
-          key={`preview-${formData.seriesNumber}-${formData.branch}-${formData.vendorCode}`}
+          key={`preview-${formData.seriesNumber}-${formData.customer}-${formData.vendorCode}`}
         >
           <DialogHeader>
             <DialogTitle>Print Preview</DialogTitle>
@@ -1053,7 +1092,10 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                 <h1 className="text-3xl font-bold uppercase tracking-wide">STOCK ORDER SLIP</h1>
               </div>
               <div className="text-center mb-3">
-                <div className="text-sm">Branch: {formData.branch || '—'}</div>
+                <div className="text-sm">Branch: {(() => {
+                  const selectedCustomer = customerOptions.find(c => String(c.id) === String(formData.customer));
+                  return selectedCustomer ? selectedCustomer.invoice_name : '—';
+                })()}</div>
               </div>
               <div className="text-center text-xs mb-4">
                 <div>Note: Please attach this Sales Order Slip to the Delivery Receipt (DR) upon delivery to the store or DC.</div>
@@ -1158,7 +1200,10 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
                   theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
                 }`}>
                   <span className="font-medium">Branch:</span>
-                  <span>{formData.branch || '—'}</span>
+                  <span>{(() => {
+                    const selectedCustomer = customerOptions.find(c => String(c.id) === String(formData.customer));
+                    return selectedCustomer ? selectedCustomer.invoice_name : '—';
+                  })()}</span>
                 </div>
                 <div className={`flex justify-between ${
                   theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
@@ -1298,7 +1343,12 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
       </Dialog>
 
       {/* Success Modal */}
-      <Dialog open={showSuccessModal} onOpenChange={setShowSuccessModal}>
+      <Dialog open={showSuccessModal} onOpenChange={(open) => {
+        setShowSuccessModal(open)
+        if (!open) {
+          setCreatedOrderSlip(null)
+        }
+      }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -1310,8 +1360,8 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
           <div className="space-y-4 py-4">
             <div className="flex items-center justify-center py-4">
               <div className={`p-4 rounded-full ${
-                theme === 'dark' 
-                  ? 'bg-green-900/20' 
+                theme === 'dark'
+                  ? 'bg-green-900/20'
                   : 'bg-green-100'
               }`}>
                 <CheckCircle className="h-12 w-12 text-green-500" />
@@ -1322,6 +1372,47 @@ export default function NewOrderSlip({ auth, branches = [], vendors = [], articl
             }`}>
               Stock Order Slip has been created successfully!
             </p>
+
+            {createdOrderSlip && (
+              <div className={`p-4 rounded-lg border transition-colors duration-200 ${
+                theme === 'dark'
+                  ? 'bg-green-900/10 border-green-700/50'
+                  : 'bg-green-50 border-green-200'
+              }`}>
+                <div className="space-y-2 text-sm">
+                  <div className={`flex justify-between ${
+                    theme === 'dark' ? 'text-green-300' : 'text-green-700'
+                  }`}>
+                    <span className="font-medium">Order Slip #:</span>
+                    <span className="font-mono">{createdOrderSlip.doc_num}</span>
+                  </div>
+                  <div className={`flex justify-between ${
+                    theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                  }`}>
+                    <span className="font-medium">Branch:</span>
+                    <span>{createdOrderSlip.branch}</span>
+                  </div>
+                  <div className={`flex justify-between ${
+                    theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                  }`}>
+                    <span className="font-medium">Vendor:</span>
+                    <span>{createdOrderSlip.vendor_name}</span>
+                  </div>
+                  <div className={`flex justify-between ${
+                    theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                  }`}>
+                    <span className="font-medium">Items:</span>
+                    <span>{createdOrderSlip.items?.length || 0} item(s)</span>
+                  </div>
+                  <div className={`flex justify-between ${
+                    theme === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                  }`}>
+                    <span className="font-medium">Created:</span>
+                    <span>{new Date(createdOrderSlip.date_created).toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
           
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">

@@ -269,10 +269,10 @@ Route::middleware(['auth'])->prefix('api')->group(function () {
     // Usage: PUT /api/order-slips/{orderSlip}, PUT /api/order-slips/{orderSlip}/cancel
     // Permissions: Order Slip - Edit, Order Slip - Delete
     Route::prefix('order-slips')->group(function () {
-        Route::put('/{orderSlip}', [OrderSlipController::class, 'update'])
+        Route::put('/{id}', [OrderSlipController::class, 'update'])
             ->middleware('permission:Order Slip - Edit')
             ->name('order-slips.update');
-        Route::put('/{orderSlip}/cancel', [OrderSlipController::class, 'cancel'])
+        Route::put('/{id}/cancel', [OrderSlipController::class, 'cancel'])
             ->middleware('permission:Order Slip - Delete')
             ->name('order-slips.cancel');
     });
@@ -760,13 +760,20 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/index', [OrderSlipController::class, 'index'])
             ->middleware('permission:Order Slip - View')
             ->name('order-slips.index');
+
+        // Specific routes must come before wildcard routes
+        Route::get('/approval', fn() => redirect()->route('order-approval.index'))
+            ->middleware('permission:Order Approval - View');
+        Route::get('/approval/{docNum}', fn($docNum) => redirect()->route('order-approval.view', $docNum))
+            ->middleware('permission:Order Approval - View');
+
         Route::get('/new', function () {
         $materials = \App\Models\Material::select('material_name')
             ->distinct()
             ->orderBy('material_name')
             ->pluck('material_name')
             ->toArray();
-        
+
         return Inertia::render('OrderSlip/New', [
                 'branches' => [],
                 'vendors' => [],
@@ -905,10 +912,6 @@ Route::middleware(['auth'])->group(function () {
 
     // Legacy order approval routes - redirect to new routes
     Route::get('/OrderSlipApproval', fn() => redirect()->route('order-approval.index'))
-        ->middleware('permission:Order Approval - View');
-    Route::get('/order-slips/approval', fn() => redirect()->route('order-approval.index'))
-        ->middleware('permission:Order Approval - View');
-    Route::get('/order-slips/approval/{docNum}', fn($docNum) => redirect()->route('order-approval.view', $docNum))
         ->middleware('permission:Order Approval - View');
 
     // ========================================================================
