@@ -11,7 +11,6 @@ use App\Models\CustomerGroup;
 use App\Models\SalesOffice;
 use App\Models\SalesGroup;
 use App\Models\PriceGroup;
-use App\Models\SalesAgent;
 use App\Models\CustomerType;
 use App\Models\ModeOfPayment;
 use App\Models\RequestedPaymentTerm;
@@ -232,7 +231,20 @@ class DropdownController extends Controller
     public function salesAgents()
     {
         try {
-            $agents = SalesAgent::getForDropdown();
+            // Fetch agents from sys_usertb where is_agent = 1
+            $agents = \App\Models\SysUser::where('is_agent', 1)
+                ->where('user_statusid', 1) // Only active users
+                ->orderBy('user_lastname')
+                ->orderBy('user_firstname')
+                ->get()
+                ->map(function ($user) {
+                    return [
+                        'id' => $user->id,
+                        'name' => trim(($user->user_firstname ?? '') . ' ' . ($user->user_lastname ?? '')),
+                        'code' => $user->username, // Use username as code
+                    ];
+                });
+            
             return response()->json([
                 'success' => true,
                 'data' => $agents

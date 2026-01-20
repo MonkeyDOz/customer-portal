@@ -134,7 +134,46 @@ class PagePermissionSeeder extends Seeder
             $createdPermissionIds[$perm->id] = true;
         }
 
-        // 3) Attach all known permissions to Administrator role (idempotent)
+        // 3) Create .all permissions for SOA, SO, OS, and RTV
+        $allPermissions = [
+            // Statement of Account (SOA) .all permissions
+            'statement-of-account.view.all' => 'Statement of Account view all shorthand',
+            'statement-of-account.create.all' => 'Statement of Account create all shorthand',
+            'statement-of-account.edit.all' => 'Statement of Account edit all shorthand',
+            'statement-of-account.delete.all' => 'Statement of Account delete all shorthand',
+            
+            // Sales Order (SO) .all permissions
+            'so.view.all' => 'Sales Order view all shorthand',
+            'so.create.all' => 'Sales Order create all shorthand',
+            'so.edit.all' => 'Sales Order edit all shorthand',
+            'so.delete.all' => 'Sales Order delete all shorthand',
+            
+            // Order Slip (OS) .all permissions
+            'order-slip.view.all' => 'Order Slip view all shorthand',
+            'order-slip.create.all' => 'Order Slip create all shorthand',
+            'order-slip.edit.all' => 'Order Slip edit all shorthand',
+            'order-slip.delete.all' => 'Order Slip delete all shorthand',
+            
+            // RTV (Return to Vendor) .all permissions
+            'rtv.view.all' => 'RTV view all shorthand',
+            'rtv.create.all' => 'RTV create all shorthand',
+            'rtv.edit.all' => 'RTV edit all shorthand',
+            'rtv.delete.all' => 'RTV delete all shorthand',
+        ];
+
+        foreach ($allPermissions as $name => $desc) {
+            $perm = $this->createPermission([
+                'permissionname' => $name,
+                'permissiondescription' => $desc,
+                'moduleid' => null,
+                'statid' => 1,
+                'datecreated' => $now,
+                'createdby_userid' => 1,
+            ]);
+            $createdPermissionIds[$perm->id] = true;
+        }
+
+        // 4) Attach all known permissions to Administrator role (idempotent)
         $adminRole = Role::firstOrCreate(
             ['rolename' => 'Administrator'],
             [

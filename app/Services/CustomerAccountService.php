@@ -69,7 +69,11 @@ class CustomerAccountService
                 $username = substr($username, 0, 150);
             }
 
+            // Generate unique customer_id
+            $customerId = CustomerAccount::generateCustomerId();
+
             $account = CustomerAccount::create([
+                'customer_id' => $customerId,
                 'reference_number' => $referenceNumber,
                 'customer_name' => $generalInfo->invoice_name ?? $generalInfo->business_style ?? null,
                 'username' => $username,

@@ -19,6 +19,26 @@ export default function CustomerLogin({ status, logoDataUrl }) {
 
         post(route('customer.login.store'), {
             onFinish: () => reset('password'),
+            onError: (errors) => {
+                // Handle 419 CSRF token mismatch - reload page to get fresh token
+                if (errors && typeof errors === 'object') {
+                    // Check for 419 status in various possible error formats
+                    const has419Error = errors.status === 419 || 
+                                       errors.message?.includes('419') ||
+                                       (errors.errors && Object.values(errors.errors).some(err => 
+                                           typeof err === 'string' && err.includes('419')
+                                       ));
+                    
+                    if (has419Error) {
+                        console.warn('CSRF token expired, reloading page to get fresh token...');
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 100);
+                        return;
+                    }
+                }
+            },
+            preserveScroll: true,
         });
     };
 

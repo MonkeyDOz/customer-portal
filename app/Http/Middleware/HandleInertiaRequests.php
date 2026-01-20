@@ -55,6 +55,7 @@ class HandleInertiaRequests extends Middleware
                 'email_results' => fn () => $request->session()->get('email_results'),
             ],
             'clear_sidebar_cache' => fn () => $request->session()->pull('clear_sidebar_cache', false),
+            'permissions_updated' => fn () => $request->session()->pull('permissions_updated', false),
             'url' => $request->url(),
         ];
     }
@@ -65,10 +66,10 @@ class HandleInertiaRequests extends Middleware
      */
     protected function getUserData($webUser): array
     {
-        // Cache key for user roles and permissions
+        // Cache key for user roles and permissions (reduced TTL for faster updates)
         $cacheKey = "inertia_user_data_{$webUser->id}";
         
-        return \Cache::remember($cacheKey, 300, function () use ($webUser) {
+        return \Cache::remember($cacheKey, 60, function () use ($webUser) {
             // Eager load roles to prevent N+1 queries
             $webUser->loadMissing('roles');
             

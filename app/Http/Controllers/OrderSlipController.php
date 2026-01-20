@@ -124,13 +124,27 @@ class OrderSlipController extends Controller
 
             // Generate doc_num if not provided
             if (empty($validated['seriesNumber'])) {
-                // Generate reference ID for order slip: OS:YYYYMMDDHHMMSS + random 4 digits
-                $docNum = "OS:" . date('YmdHis') . rand(1000, 9999);
+                // Get the numeric identifier from work_flow_type table for OS
+                $prefix = \App\Models\WorkflowType::getDocNumberPrefix('OS') ?? '0202';
+                // Format: prefix + YY + MM + DD + HH + MM
+                // Example: 02022601120913 (prefix + 26 + 01 + 12 + 09 + 13)
+                $currentTime = now();
+                $docNum = $prefix . $currentTime->format('ymdHi');
+                
+                // If duplicate exists, add 2 minutes and try again
+                while (\App\Models\OrderSlip::where('doc_num', $docNum)->exists()) {
+                    $currentTime = $currentTime->addMinutes(2);
+                    $docNum = $prefix . $currentTime->format('ymdHi');
+                }
             } else {
                 $providedDocNum = trim($validated['seriesNumber']);
-                $docNum = stripos($providedDocNum, 'OS:') === 0
-                    ? $providedDocNum
-                    : 'OS:' . ltrim($providedDocNum, ':');
+                // Remove "OS:" prefix if present and use numeric prefix instead
+                $providedDocNum = preg_replace('/^OS:/i', '', $providedDocNum);
+                $prefix = \App\Models\WorkflowType::getDocNumberPrefix('OS') ?? '0202';
+                // If it already starts with the numeric prefix, use as-is, otherwise prepend it
+                $docNum = str_starts_with($providedDocNum, $prefix) 
+                    ? $providedDocNum 
+                    : $prefix . $providedDocNum;
             }
             $userId = auth()->id();
             $statusId = 1; // Default status - adjust based on your status table
@@ -249,9 +263,13 @@ class OrderSlipController extends Controller
             $seriesNumberInput = $validated['seriesNumber'] ?? null;
             if ($seriesNumberInput !== null && trim($seriesNumberInput) !== '') {
                 $providedDocNum = trim($seriesNumberInput);
-                $newDocNum = stripos($providedDocNum, 'OS:') === 0
-                    ? $providedDocNum
-                    : 'OS:' . ltrim($providedDocNum, ':');
+                // Remove "OS:" prefix if present and use numeric prefix instead
+                $providedDocNum = preg_replace('/^OS:/i', '', $providedDocNum);
+                $prefix = \App\Models\WorkflowType::getDocNumberPrefix('OS') ?? '0202';
+                // If it already starts with the numeric prefix, use as-is, otherwise prepend it
+                $newDocNum = str_starts_with($providedDocNum, $prefix) 
+                    ? $providedDocNum 
+                    : $prefix . $providedDocNum;
             } else {
                 $newDocNum = $orderSlip->doc_num;
             }

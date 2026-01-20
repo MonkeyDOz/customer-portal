@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Layout from '@/Layouts/Layout';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
@@ -14,7 +14,7 @@ import { Badge } from '@/Components/ui/badge';
 import { Checkbox } from '@/Components/ui/checkbox';
 import { 
     Users, Shield, Key, UserCheck, Plus, Edit, Trash2, Power, PowerOff, 
-    Search, X, RefreshCw, MoreHorizontal, Settings, Lock, BarChart3, Activity, Eye, Copy, Check
+    Search, X, RefreshCw, MoreHorizontal, Settings, Lock, BarChart3, Activity, Eye, Copy, Check, Building2, ChevronDown
 } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import PermissionGuard from '@/Components/PermissionGuard';
@@ -54,6 +54,10 @@ export default function AdminSettings({
     // Assignments tab
     assignments = [],
     assignmentsPagination = null,
+    // Customers tab
+    customers = [],
+    customersPagination = null,
+    bpCodes = [],
     // Overview tab
     overview = null,
     recentUsers = [],
@@ -68,15 +72,18 @@ export default function AdminSettings({
     const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
     const [isPermissionModalOpen, setIsPermissionModalOpen] = useState(false);
     const [isAssignmentModalOpen, setIsAssignmentModalOpen] = useState(false);
+    const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
     const [selectedRole, setSelectedRole] = useState(null);
     const [selectedPermission, setSelectedPermission] = useState(null);
     const [selectedUserForAssignment, setSelectedUserForAssignment] = useState(null);
+    const [selectedCustomer, setSelectedCustomer] = useState(null);
     
     // Multi-select states
     const [selectedUsers, setSelectedUsers] = useState([]);
     const [selectedAssignments, setSelectedAssignments] = useState([]);
     const [selectedPermissions, setSelectedPermissions] = useState([]);
+    const [selectedCustomers, setSelectedCustomers] = useState([]);
     
     // Alert dialog states
     const [deleteUserDialog, setDeleteUserDialog] = useState({ open: false, user: null });
@@ -94,6 +101,15 @@ export default function AdminSettings({
     const [bulkPermissionStatusDialog, setBulkPermissionStatusDialog] = useState({ open: false, action: null, count: 0 });
     const [bulkDeletePermissionsDialog, setBulkDeletePermissionsDialog] = useState({ open: false, count: 0 });
     const [deleteAssignmentDialog, setDeleteAssignmentDialog] = useState({ open: false, user: null });
+    const [deleteCustomerDialog, setDeleteCustomerDialog] = useState({ open: false, customer: null });
+    const [bulkCustomerStatusDialog, setBulkCustomerStatusDialog] = useState({ open: false, action: null, count: 0 });
+    const [resetCustomerPasswordDialog, setResetCustomerPasswordDialog] = useState({ open: false, customer: null });
+    const [resetCustomerPasswordSuccess, setResetCustomerPasswordSuccess] = useState({ open: false, username: '', password: '' });
+    const [customerPasswordHistoryDialog, setCustomerPasswordHistoryDialog] = useState({ open: false, customer: null, history: [] });
+    const [customerPasswordHistoryLoading, setCustomerPasswordHistoryLoading] = useState(false);
+    const [customerPasswordPromptDialog, setCustomerPasswordPromptDialog] = useState({ open: false, customer: null });
+    const [customerPasswordPromptValue, setCustomerPasswordPromptValue] = useState('');
+    const [customerPasswordPromptError, setCustomerPasswordPromptError] = useState('');
 
     // User form
     const { data: userData, setData: setUserData, post: postUser, put: putUser, processing: userProcessing, errors: userErrors, reset: resetUser } = useForm({
@@ -106,6 +122,7 @@ export default function AdminSettings({
         user_groupid: '',
         companyid: '',
         status: 'available',
+        is_agent: false,
     });
 
     // Role form
@@ -129,6 +146,20 @@ export default function AdminSettings({
         roles: [],
     });
 
+    // Customer form
+    const { data: customerData, setData: setCustomerData, post: postCustomer, put: putCustomer, processing: customerProcessing, errors: customerErrors, reset: resetCustomer } = useForm({
+        customer_name: '',
+        username: '',
+        email: '',
+        password: '',
+        company_id: '',
+        status_id: 1,
+        bp_code: '',
+        tin: '',
+        address: '',
+        business_style: '',
+    });
+
     // Handle tab change
     const handleTabChange = (tab) => {
         setCurrentTab(tab);
@@ -136,20 +167,28 @@ export default function AdminSettings({
         setSelectedUsers([]);
         setSelectedAssignments([]);
         setSelectedPermissions([]);
+        setSelectedCustomers([]);
         router.get(route('admin-settings.index'), { tab }, {
             preserveState: true,
             preserveScroll: true,
         });
     };
 
-    // Refresh current tab data
+    // Refresh current tab data and common props (roles, permissions, modules, etc.)
+    // Always include common props so modals always have latest data
     const refreshData = () => {
-        router.reload({
-            only: currentTab === 'overview' || currentTab === 'access' ? ['overview', 'recentUsers', 'recentRoles', 'recentPermissions'] :
+        const commonProps = ['roles', 'permissions', 'modules', 'moduleCategories', 'companies', 'userLevels', 'userGroups', 'bpCodes'];
+        const tabSpecificProps = currentTab === 'overview' || currentTab === 'access' ? ['overview', 'recentUsers', 'recentRoles', 'recentPermissions'] :
                   currentTab === 'users' ? ['users', 'usersPagination'] :
-                  currentTab === 'roles' ? ['roles', 'rolesPagination'] :
-                  currentTab === 'permissions' ? ['permissions', 'permissionsPagination'] :
-                  ['assignments', 'assignmentsPagination'],
+                  currentTab === 'roles' ? ['rolesData', 'rolesPagination'] :
+                  currentTab === 'permissions' ? ['permissionsData', 'permissionsPagination'] :
+                  currentTab === 'customers' ? ['customers', 'customersPagination'] :
+                  ['assignments', 'assignmentsPagination'];
+        
+        router.reload({
+            only: [...commonProps, ...tabSpecificProps],
+            preserveState: true,
+            preserveScroll: true,
         });
     };
 
@@ -172,9 +211,17 @@ export default function AdminSettings({
             user_groupid: user.user_groupid || '',
             companyid: user.companyid || '',
             status: user.status || 'available',
+            is_agent: user.is_agent || false,
         });
         setIsUserModalOpen(true);
     };
+    
+    // Refresh data when user modal opens to get latest companies, userLevels, userGroups, roles
+    useEffect(() => {
+        if (isUserModalOpen) {
+            refreshData();
+        }
+    }, [isUserModalOpen]);
 
     const handleResetPassword = (user) => {
         setResetPasswordDialog({ open: true, user });
@@ -349,6 +396,203 @@ export default function AdminSettings({
         );
     };
 
+    // ==================== CUSTOMER HANDLERS ====================
+    const handleAddCustomer = () => {
+        resetCustomer();
+        setSelectedCustomer(null);
+        setIsCustomerModalOpen(true);
+    };
+
+    const handleEditCustomer = (customer) => {
+        setSelectedCustomer(customer);
+        setCustomerData({
+            customer_name: customer.customer_name || '',
+            username: customer.username || '',
+            email: customer.email || '',
+            password: '',
+            company_id: customer.company_id || '',
+            status_id: customer.status_id ?? 1,
+            bp_code: customer.bp_code || '',
+            tin: customer.tin || '',
+            address: customer.address || '',
+            business_style: customer.business_style || '',
+        });
+        setIsCustomerModalOpen(true);
+    };
+    
+    // Refresh data when customer modal opens to get latest companies and bpCodes
+    useEffect(() => {
+        if (isCustomerModalOpen) {
+            refreshData();
+        }
+    }, [isCustomerModalOpen]);
+
+    const handleSubmitCustomer = (e) => {
+        e.preventDefault();
+        const routeName = selectedCustomer 
+            ? 'admin-settings.update-customer' 
+            : 'admin-settings.store-customer';
+        
+        if (selectedCustomer) {
+            putCustomer(route(routeName, selectedCustomer.id), {
+                onSuccess: () => {
+                    setIsCustomerModalOpen(false);
+                    setSelectedCustomer(null);
+                    refreshData();
+                },
+            });
+        } else {
+            postCustomer(route(routeName), {
+                onSuccess: () => {
+                    setIsCustomerModalOpen(false);
+                    refreshData();
+                },
+            });
+        }
+    };
+
+    const handleDeleteCustomer = (customer) => {
+        setDeleteCustomerDialog({ open: true, customer });
+    };
+
+    const confirmDeleteCustomer = () => {
+        if (deleteCustomerDialog.customer) {
+            router.delete(route('admin-settings.delete-customer', deleteCustomerDialog.customer.id), {
+                onSuccess: () => {
+                    setDeleteCustomerDialog({ open: false, customer: null });
+                    refreshData();
+                },
+            });
+        }
+    };
+
+    const handleToggleCustomerStatus = (customer) => {
+        const action = customer.status_id === 1 ? 'deactivate' : 'activate';
+        router.put(route(`admin-settings.${action}-customer`, customer.id), {
+            onSuccess: () => refreshData(),
+        });
+    };
+
+    const handleBulkCustomerStatus = () => {
+        if (selectedCustomers.length === 0) return;
+        
+        const selectedCustomersData = customers.filter(c => selectedCustomers.includes(c.id));
+        const allActive = selectedCustomersData.every(c => c.status_id === 1);
+        const action = allActive ? 'deactivate' : 'activate';
+        
+        setBulkCustomerStatusDialog({ open: true, action, count: selectedCustomers.length });
+    };
+
+    const confirmBulkCustomerStatus = () => {
+        if (bulkCustomerStatusDialog.action && selectedCustomers.length > 0) {
+            router.post(route('admin-settings.bulk-customer-status'), {
+                customer_ids: selectedCustomers,
+                action: bulkCustomerStatusDialog.action,
+            }, {
+                onSuccess: () => {
+                    setSelectedCustomers([]);
+                    setBulkCustomerStatusDialog({ open: false, action: null, count: 0 });
+                    refreshData();
+                },
+            });
+        }
+    };
+
+    const getBulkCustomerAction = () => {
+        if (selectedCustomers.length === 0) return null;
+        const selectedCustomersData = customers.filter(c => selectedCustomers.includes(c.id));
+        const allActive = selectedCustomersData.every(c => c.status_id === 1);
+        return allActive ? 'deactivate' : 'activate';
+    };
+
+    const handleSelectAllCustomers = (checked) => {
+        if (checked) {
+            setSelectedCustomers(customers.map(c => c.id));
+        } else {
+            setSelectedCustomers([]);
+        }
+    };
+
+    const handleToggleCustomerSelection = (customerId) => {
+        setSelectedCustomers(prev => 
+            prev.includes(customerId) 
+                ? prev.filter(id => id !== customerId)
+                : [...prev, customerId]
+        );
+    };
+
+    const handleResetCustomerPassword = (customer) => {
+        setResetCustomerPasswordDialog({ open: true, customer });
+    };
+
+    const confirmResetCustomerPassword = () => {
+        if (!resetCustomerPasswordDialog.customer) return;
+        
+        router.post(route('admin-settings.reset-customer-password', resetCustomerPasswordDialog.customer.id), {}, {
+            onSuccess: (page) => {
+                const newPassword = page.props.flash?.newPassword || '';
+                
+                setResetCustomerPasswordDialog({ open: false, customer: null });
+                if (newPassword) {
+                    setResetCustomerPasswordSuccess({ 
+                        open: true, 
+                        username: resetCustomerPasswordDialog.customer.username, 
+                        password: newPassword 
+                    });
+                }
+                refreshData();
+            },
+        });
+    };
+
+    const handleViewCustomerPasswordHistory = (customer) => {
+        setCustomerPasswordPromptDialog({ open: true, customer });
+        setCustomerPasswordPromptValue('');
+        setCustomerPasswordPromptError('');
+    };
+
+    const confirmCustomerPasswordPrompt = async () => {
+        if (!customerPasswordPromptDialog.customer) return;
+        
+        if (!customerPasswordPromptValue) {
+            setCustomerPasswordPromptError('Password is required');
+            return;
+        }
+
+        setCustomerPasswordHistoryLoading(true);
+        setCustomerPasswordPromptError('');
+        
+        try {
+            const response = await fetch(route('admin-settings.customer-password-history', customerPasswordPromptDialog.customer.id), {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                },
+                body: JSON.stringify({ password: customerPasswordPromptValue }),
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                setCustomerPasswordPromptError(errorData.message || 'Invalid password');
+                setCustomerPasswordHistoryLoading(false);
+                return;
+            }
+
+            const data = await response.json();
+            setCustomerPasswordPromptDialog({ open: false, customer: null });
+            setCustomerPasswordPromptValue('');
+            setCustomerPasswordHistoryDialog({ open: true, customer: customerPasswordPromptDialog.customer, history: data.password_history || [] });
+        } catch (error) {
+            console.error('Error fetching customer password history:', error);
+            setCustomerPasswordPromptError('An error occurred. Please try again.');
+        } finally {
+            setCustomerPasswordHistoryLoading(false);
+        }
+    };
+
     // ==================== ROLE HANDLERS ====================
     const handleAddRole = () => {
         resetRole();
@@ -365,6 +609,13 @@ export default function AdminSettings({
         });
         setIsRoleModalOpen(true);
     };
+    
+    // Refresh data when role modal opens to get latest permissions and roles
+    useEffect(() => {
+        if (isRoleModalOpen) {
+            refreshData();
+        }
+    }, [isRoleModalOpen]);
 
     const handleSubmitRole = (e) => {
         e.preventDefault();
@@ -423,6 +674,13 @@ export default function AdminSettings({
         });
         setIsPermissionModalOpen(true);
     };
+    
+    // Refresh data when permission modal opens to get latest modules and categories
+    useEffect(() => {
+        if (isPermissionModalOpen) {
+            refreshData();
+        }
+    }, [isPermissionModalOpen]);
 
     const handleSubmitPermission = (e) => {
         e.preventDefault();
@@ -543,6 +801,13 @@ export default function AdminSettings({
         });
         setIsAssignmentModalOpen(true);
     };
+    
+    // Refresh data when assignment modal opens to get latest roles
+    useEffect(() => {
+        if (isAssignmentModalOpen) {
+            refreshData();
+        }
+    }, [isAssignmentModalOpen]);
 
     const handleSubmitAssignment = (e) => {
         e.preventDefault();
@@ -662,7 +927,7 @@ export default function AdminSettings({
                     theme === 'dark' ? 'bg-slate-800' : 'bg-white'
                 }`}>
                     <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
-                        <TabsList className={`grid w-full grid-cols-5 transition-colors duration-200 ${
+                        <TabsList className={`grid w-full grid-cols-6 transition-colors duration-200 ${
                             theme === 'dark' ? 'bg-slate-700' : 'bg-slate-100'
                         }`}>
                             <TabsTrigger value="overview" className="gap-2">
@@ -672,6 +937,10 @@ export default function AdminSettings({
                             <TabsTrigger value="users" className="gap-2">
                                 <Users className="h-4 w-4" />
                                 Users
+                            </TabsTrigger>
+                            <TabsTrigger value="customers" className="gap-2">
+                                <Building2 className="h-4 w-4" />
+                                Customers
                             </TabsTrigger>
                             <TabsTrigger value="roles" className="gap-2">
                                 <Shield className="h-4 w-4" />
@@ -951,6 +1220,7 @@ export default function AdminSettings({
                                         <TableHead>Email</TableHead>
                                         <TableHead>Company</TableHead>
                                         <TableHead>Status</TableHead>
+                                        <TableHead>Agent</TableHead>
                                         <TableHead>Password</TableHead>
                                         <TableHead>Actions</TableHead>
                                     </TableRow>
@@ -974,6 +1244,15 @@ export default function AdminSettings({
                                                 <Badge variant={user.status === 'available' ? 'default' : 'secondary'}>
                                                     {user.status}
                                                 </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                {user.is_agent ? (
+                                                    <Badge variant="default" className="bg-blue-600">
+                                                        Agent
+                                                    </Badge>
+                                                ) : (
+                                                    <span className="text-muted-foreground text-sm">-</span>
+                                                )}
                                             </TableCell>
                                             <TableCell>
                                                 {user.is_default_password ? (
@@ -1060,6 +1339,214 @@ export default function AdminSettings({
                                         search: filters?.search || '',
                                         company: filters?.company || 'all',
                                         status: filters?.status || 'all',
+                                        per_page: filters?.per_page || 15,
+                                    }}
+                                />
+                            )}
+                        </TabsContent>
+
+                        {/* Customers Tab */}
+                        <TabsContent value="customers" className="space-y-4">
+                            <div className="flex justify-between items-center">
+                                <h2 className="text-xl font-semibold">Customer Management</h2>
+                                <div className="flex gap-2">
+                                    {selectedCustomers.length > 0 && (() => {
+                                        const action = getBulkCustomerAction();
+                                        return (
+                                            <PermissionGuard permissions={['user-management-edit']}>
+                                                <Button 
+                                                    variant="outline"
+                                                    onClick={handleBulkCustomerStatus}
+                                                >
+                                                    {action === 'activate' ? (
+                                                        <>
+                                                            <Power className="mr-2 h-4 w-4" />
+                                                            Activate ({selectedCustomers.length})
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <PowerOff className="mr-2 h-4 w-4" />
+                                                            Deactivate ({selectedCustomers.length})
+                                                        </>
+                                                    )}
+                                                </Button>
+                                            </PermissionGuard>
+                                        );
+                                    })()}
+                                    <PermissionGuard permissions={['user-management-create']}>
+                                        <Button onClick={handleAddCustomer}>
+                                            <Plus className="mr-2 h-4 w-4" />
+                                            Add Customer
+                                        </Button>
+                                    </PermissionGuard>
+                                </div>
+                            </div>
+
+                            
+
+                            {/* Search and Filters */}
+                            <div className="space-y-4">
+                                <SearchAndFilters
+                                    routeName="admin-settings.index"
+                                    filters={{
+                                        tab: 'customers',
+                                        search: filters?.search || '',
+                                        company: filters?.company || 'all',
+                                        status: filters?.status || 'all',
+                                        bp_code: filters?.bp_code || 'all',
+                                        per_page: filters?.per_page || 15,
+                                    }}
+                                    searchPlaceholder="Search customers by name, username, email, or BP code..."
+                                    additionalFilters={[
+                                        {
+                                            key: 'company',
+                                            label: 'Company',
+                                            defaultValue: 'all',
+                                            defaultLabel: 'All Companies',
+                                            options: companies.map(c => ({ value: c.id.toString(), label: c.clientname })),
+                                        },
+                                        {
+                                            key: 'status',
+                                            label: 'Status',
+                                            defaultValue: 'all',
+                                            defaultLabel: 'All Status',
+                                            options: [
+                                                { value: 'all', label: 'All Status' },
+                                                { value: '1', label: 'Active' },
+                                                { value: '0', label: 'Inactive' },
+                                            ],
+                                        },
+                                        {
+                                            key: 'bp_code',
+                                            label: 'BP Code',
+                                            defaultValue: 'all',
+                                            defaultLabel: 'All BP Codes',
+                                            searchable: true,
+                                            options: (bpCodes || []).map(bp => ({ 
+                                                value: bp.value, 
+                                                label: bp.label,
+                                                customer_name: bp.customer_name 
+                                            })),
+                                        },
+                                    ]}
+                                />
+                            
+                            </div>
+
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-12">
+                                            <Checkbox
+                                                checked={customers.length > 0 && selectedCustomers.length === customers.length}
+                                                onCheckedChange={handleSelectAllCustomers}
+                                            />
+                                        </TableHead>
+                                        <TableHead>Customer Name</TableHead>
+                                        <TableHead>Username</TableHead>
+                                        <TableHead>Email</TableHead>
+                                        <TableHead>BP Code</TableHead>
+                                        <TableHead>Company</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead>Actions</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {customers.map((customer) => (
+                                        <TableRow key={customer.id}>
+                                            <TableCell>
+                                                <Checkbox
+                                                    checked={selectedCustomers.includes(customer.id)}
+                                                    onCheckedChange={() => handleToggleCustomerSelection(customer.id)}
+                                                />
+                                            </TableCell>
+                                            <TableCell>{customer.customer_name || 'N/A'}</TableCell>
+                                            <TableCell>{customer.username || 'N/A'}</TableCell>
+                                            <TableCell>{customer.email || 'N/A'}</TableCell>
+                                            <TableCell>
+                                                <span className="font-mono text-xs">{customer.bp_code || 'N/A'}</span>
+                                            </TableCell>
+                                            <TableCell>
+                                                {customer.company?.clientname || 'N/A'}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant={customer.status_id === 1 ? 'default' : 'secondary'}>
+                                                    {customer.status_id === 1 ? 'Active' : 'Inactive'}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex gap-2">
+                                                    <PermissionGuard permissions={['user-management-edit']}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleEditCustomer(customer)}
+                                                            title="Edit Customer"
+                                                        >
+                                                            <Edit className="h-4 w-4" />
+                                                        </Button>
+                                                    </PermissionGuard>
+                                                    <PermissionGuard permissions={['user-management-view']}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleViewCustomerPasswordHistory(customer)}
+                                                            title="View Password History"
+                                                        >
+                                                            <Eye className="h-4 w-4" />
+                                                        </Button>
+                                                    </PermissionGuard>
+                                                    <PermissionGuard permissions={['user-management-edit']}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleResetCustomerPassword(customer)}
+                                                            title="Reset Password"
+                                                        >
+                                                            <Lock className="h-4 w-4" />
+                                                        </Button>
+                                                    </PermissionGuard>
+                                                    <PermissionGuard permissions={['user-management-edit']}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleToggleCustomerStatus(customer)}
+                                                            title={customer.status_id === 1 ? 'Deactivate Customer' : 'Activate Customer'}
+                                                        >
+                                                            {customer.status_id === 1 ? (
+                                                                <PowerOff className="h-4 w-4" />
+                                                            ) : (
+                                                                <Power className="h-4 w-4" />
+                                                            )}
+                                                        </Button>
+                                                    </PermissionGuard>
+                                                    <PermissionGuard permissions={['user-management-delete']}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleDeleteCustomer(customer)}
+                                                            title="Delete Customer"
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    </PermissionGuard>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+
+                            {customersPagination && (
+                                <Pagination 
+                                    pagination={customersPagination}
+                                    routeName="admin-settings.index"
+                                    filters={{
+                                        tab: 'customers',
+                                        search: filters?.search || '',
+                                        company: filters?.company || 'all',
+                                        status: filters?.status || 'all',
+                                        bp_code: filters?.bp_code || 'all',
                                         per_page: filters?.per_page || 15,
                                     }}
                                 />
@@ -1616,6 +2103,16 @@ export default function AdminSettings({
                                     </SelectContent>
                                 </Select>
                             </div>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                            <Checkbox
+                                id="is_agent"
+                                checked={userData.is_agent || false}
+                                onCheckedChange={(checked) => setUserData('is_agent', checked)}
+                            />
+                            <Label htmlFor="is_agent" className="cursor-pointer">
+                                Is Agent?
+                            </Label>
                         </div>
                         <div>
                             <Label>Status</Label>
@@ -2295,6 +2792,349 @@ export default function AdminSettings({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            {/* Customer Modal */}
+            <Dialog open={isCustomerModalOpen} onOpenChange={setIsCustomerModalOpen}>
+                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>{selectedCustomer ? 'Edit Customer' : 'Add Customer'}</DialogTitle>
+                        <DialogDescription>
+                            {selectedCustomer ? 'Update customer information' : 'Create a new customer account'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleSubmitCustomer} className="space-y-4">
+                        <div>
+                            <Label>Customer Name</Label>
+                            <Input
+                                value={customerData.customer_name}
+                                onChange={(e) => setCustomerData('customer_name', e.target.value)}
+                                required
+                            />
+                            {customerErrors.customer_name && (
+                                <p className="text-sm text-red-500">{customerErrors.customer_name}</p>
+                            )}
+                        </div>
+                        <div>
+                            <Label>Username</Label>
+                            <Input
+                                value={customerData.username}
+                                onChange={(e) => setCustomerData('username', e.target.value)}
+                                required
+                            />
+                            {customerErrors.username && (
+                                <p className="text-sm text-red-500">{customerErrors.username}</p>
+                            )}
+                        </div>
+                        <div>
+                            <Label>Email</Label>
+                            <Input
+                                type="email"
+                                value={customerData.email}
+                                onChange={(e) => setCustomerData('email', e.target.value)}
+                                required
+                            />
+                            {customerErrors.email && (
+                                <p className="text-sm text-red-500">{customerErrors.email}</p>
+                            )}
+                        </div>
+                        {!selectedCustomer && (
+                            <div>
+                                <Label>Password</Label>
+                                <Input
+                                    type="password"
+                                    value={customerData.password}
+                                    onChange={(e) => setCustomerData('password', e.target.value)}
+                                    required={!selectedCustomer}
+                                />
+                                {customerErrors.password && (
+                                    <p className="text-sm text-red-500">{customerErrors.password}</p>
+                                )}
+                            </div>
+                        )}
+                        {selectedCustomer && (
+                            <div>
+                                <Label>New Password (leave blank to keep current)</Label>
+                                <Input
+                                    type="password"
+                                    value={customerData.password}
+                                    onChange={(e) => setCustomerData('password', e.target.value)}
+                                />
+                            </div>
+                        )}
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>Company</Label>
+                                <Select
+                                    value={customerData.company_id ? customerData.company_id.toString() : "none"}
+                                    onValueChange={(value) => setCustomerData('company_id', value === "none" ? '' : parseInt(value))}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Select company" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">None</SelectItem>
+                                        {companies.map((company) => (
+                                            <SelectItem key={company.id} value={company.id.toString()}>
+                                                {company.clientname}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div>
+                                <Label>Status</Label>
+                                <Select
+                                    value={customerData.status_id?.toString() || "1"}
+                                    onValueChange={(value) => setCustomerData('status_id', parseInt(value))}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="1">Active</SelectItem>
+                                        <SelectItem value="0">Inactive</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>TIN</Label>
+                                <Input
+                                    value={customerData.tin}
+                                    onChange={(e) => setCustomerData('tin', e.target.value)}
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <Label>Address</Label>
+                            <Input
+                                value={customerData.address}
+                                onChange={(e) => setCustomerData('address', e.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <Label>Business Style</Label>
+                            <Input
+                                value={customerData.business_style}
+                                onChange={(e) => setCustomerData('business_style', e.target.value)}
+                            />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setIsCustomerModalOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={customerProcessing}>
+                                {selectedCustomer ? 'Update' : 'Create'} Customer
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Delete Customer Alert Dialog */}
+            <AlertDialog open={deleteCustomerDialog.open} onOpenChange={(open) => setDeleteCustomerDialog({ open, customer: deleteCustomerDialog.customer })}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete Customer</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Are you sure you want to delete customer "{deleteCustomerDialog.customer?.customer_name || deleteCustomerDialog.customer?.username}"? This action cannot be undone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmDeleteCustomer} className="bg-red-600 hover:bg-red-700">
+                            Delete
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Bulk Customer Status Alert Dialog */}
+            <AlertDialog open={bulkCustomerStatusDialog.open} onOpenChange={(open) => setBulkCustomerStatusDialog({ open, action: bulkCustomerStatusDialog.action, count: bulkCustomerStatusDialog.count })}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {bulkCustomerStatusDialog.action === 'activate' ? 'Activate Customers' : 'Deactivate Customers'}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Are you sure you want to {bulkCustomerStatusDialog.action} {bulkCustomerStatusDialog.count} customer(s)?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmBulkCustomerStatus}>
+                            {bulkCustomerStatusDialog.action === 'activate' ? 'Activate' : 'Deactivate'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Reset Customer Password Alert Dialog */}
+            <AlertDialog open={resetCustomerPasswordDialog.open} onOpenChange={(open) => setResetCustomerPasswordDialog({ open, customer: resetCustomerPasswordDialog.customer })}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Reset Customer Password</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Are you sure you want to reset the password for customer "{resetCustomerPasswordDialog.customer?.customer_name || resetCustomerPasswordDialog.customer?.username}"? A new temporary password will be generated.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmResetCustomerPassword}>
+                            Reset Password
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Reset Customer Password Success Alert Dialog */}
+            <AlertDialog open={resetCustomerPasswordSuccess.open} onOpenChange={(open) => setResetCustomerPasswordSuccess({ open, username: '', password: '' })}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Password Reset Successfully</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            The password for customer <strong>{resetCustomerPasswordSuccess.username}</strong> has been reset.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="space-y-4">
+                        <div className="bg-muted p-3 rounded-md">
+                            <p className="text-sm font-medium mb-1">New Password:</p>
+                            <div className="flex items-center gap-2">
+                                <code className="text-sm font-mono bg-background px-2 py-1 rounded flex-1">{resetCustomerPasswordSuccess.password}</code>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(resetCustomerPasswordSuccess.password);
+                                    }}
+                                >
+                                    Copy
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+                    <AlertDialogFooter>
+                        <AlertDialogAction onClick={() => setResetCustomerPasswordSuccess({ open: false, username: '', password: '' })}>
+                            Close
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Customer Password Prompt Dialog */}
+            <Dialog open={customerPasswordPromptDialog.open} onOpenChange={(open) => setCustomerPasswordPromptDialog({ open, customer: customerPasswordPromptDialog.customer })}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>View Password History</DialogTitle>
+                        <DialogDescription>
+                            Please enter the password to view password history for customer: <strong>{customerPasswordPromptDialog.customer?.customer_name || customerPasswordPromptDialog.customer?.username}</strong>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div>
+                            <Label>Password</Label>
+                            <Input
+                                type="password"
+                                value={customerPasswordPromptValue}
+                                onChange={(e) => setCustomerPasswordPromptValue(e.target.value)}
+                                placeholder="Enter password"
+                                onKeyPress={(e) => e.key === 'Enter' && confirmCustomerPasswordPrompt()}
+                            />
+                            {customerPasswordPromptError && (
+                                <p className="text-sm text-red-500 mt-1">{customerPasswordPromptError}</p>
+                            )}
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setCustomerPasswordPromptDialog({ open: false, customer: null });
+                                    setCustomerPasswordPromptValue('');
+                                    setCustomerPasswordPromptError('');
+                                }}
+                                disabled={customerPasswordHistoryLoading}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                onClick={confirmCustomerPasswordPrompt}
+                                disabled={customerPasswordHistoryLoading}
+                            >
+                                {customerPasswordHistoryLoading ? 'Verifying...' : 'View History'}
+                            </Button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* Customer Password History Dialog */}
+            <Dialog open={customerPasswordHistoryDialog.open} onOpenChange={(open) => setCustomerPasswordHistoryDialog({ open, customer: customerPasswordHistoryDialog.customer, history: [] })}>
+                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Password History</DialogTitle>
+                        <DialogDescription>
+                            Password history for customer: <strong>{customerPasswordHistoryDialog.customer?.customer_name || customerPasswordHistoryDialog.customer?.username}</strong>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        {customerPasswordHistoryLoading ? (
+                            <div className="flex items-center justify-center py-8">
+                                <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+                            </div>
+                        ) : customerPasswordHistoryDialog.history.length === 0 ? (
+                            <div className="text-center py-8 text-muted-foreground">
+                                No password history found for this customer.
+                            </div>
+                        ) : (
+                            <div className="space-y-2">
+                                {customerPasswordHistoryDialog.history.map((historyItem) => (
+                                    <div
+                                        key={historyItem.id}
+                                        className="flex items-center justify-between p-3 border rounded-lg"
+                                    >
+                                        <div className="flex-1">
+                                            <div className="flex items-center gap-2">
+                                                <code className="text-sm font-mono bg-muted px-2 py-1 rounded">
+                                                    {historyItem.password}
+                                                </code>
+                                                <Badge variant={historyItem.is_used ? 'default' : 'secondary'}>
+                                                    {historyItem.is_used ? 'Used' : 'Not Used'}
+                                                </Badge>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground mt-1">
+                                                Created: {new Date(historyItem.created_at).toLocaleString()}
+                                            </p>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => handleCopyPassword(historyItem.password)}
+                                                title="Copy password"
+                                            >
+                                                {copiedPassword === historyItem.password ? (
+                                                    <Check className="h-4 w-4 text-green-500" />
+                                                ) : (
+                                                    <Copy className="h-4 w-4" />
+                                                )}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    <div className="flex justify-end mt-4">
+                        <Button
+                            variant="outline"
+                            onClick={() => setCustomerPasswordHistoryDialog({ open: false, customer: null, history: [] })}
+                        >
+                            Close
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </Layout>
     );
 }

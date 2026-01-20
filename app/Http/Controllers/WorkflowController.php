@@ -503,12 +503,13 @@ class WorkflowController extends Controller
                     && !empty($bpCode)) {
                     // bpCode is already validated above, so we can safely save it
                     try {
-                        // Check if record exists
-                        $exists = DB::table('tbl_general_info')
+                        // Get generalInfo to retrieve sales_agent
+                        $generalInfo = DB::table('tbl_general_info')
                             ->where('doc_id', $docNumber)
-                            ->exists();
+                            ->first();
                         
-                        if ($exists) {
+                        if ($generalInfo) {
+                            // Update bp_code in generalInfo
                             $updated = DB::table('tbl_general_info')
                                 ->where('doc_id', $docNumber)
                                 ->update(['bp_code' => $bpCode]);
@@ -519,10 +520,53 @@ class WorkflowController extends Controller
                                     'bp_code' => $bpCode,
                                     'rows_updated' => $updated,
                                 ]);
+                            }
+                            
+                            // Save to tbl_agent_bp if sales_agent exists
+                            if (!empty($generalInfo->sales_agent)) {
+                                // Find user by username (sales_agent is stored as username/code)
+                                $agentUser = DB::table('sys_usertb')
+                                    ->where('username', $generalInfo->sales_agent)
+                                    ->where('is_agent', 1)
+                                    ->first();
+                                
+                                if ($agentUser) {
+                                    // Check if record already exists
+                                    $existingAgentBp = DB::table('tbl_agent_bp')
+                                        ->where('user_id', $agentUser->id)
+                                        ->where('bp_code', $bpCode)
+                                        ->first();
+                                    
+                                    if (!$existingAgentBp) {
+                                        DB::table('tbl_agent_bp')->insert([
+                                            'user_id' => $agentUser->id,
+                                            'username' => $agentUser->username,
+                                            'bp_code' => $bpCode,
+                                            'created_at' => now(),
+                                            'updated_at' => now(),
+                                        ]);
+                                        
+                                        Log::info("Successfully saved to tbl_agent_bp", [
+                                            'user_id' => $agentUser->id,
+                                            'username' => $agentUser->username,
+                                            'bp_code' => $bpCode,
+                                            'doc_number' => $docNumber,
+                                        ]);
+                                    } else {
+                                        Log::info("Record already exists in tbl_agent_bp", [
+                                            'user_id' => $agentUser->id,
+                                            'bp_code' => $bpCode,
+                                        ]);
+                                    }
+                                } else {
+                                    Log::warning("Agent user not found in sys_usertb", [
+                                        'sales_agent' => $generalInfo->sales_agent,
+                                        'doc_number' => $docNumber,
+                                    ]);
+                                }
                             } else {
-                                Log::warning("No rows updated when updating bp_code in tbl_general_info", [
+                                Log::warning("No sales_agent found in generalInfo", [
                                     'doc_number' => $docNumber,
-                                    'bp_code' => $bpCode,
                                 ]);
                             }
                         } else {
@@ -532,7 +576,7 @@ class WorkflowController extends Controller
                             ]);
                         }
                     } catch (\Throwable $e) {
-                        Log::error("Error updating bp_code in tbl_general_info: " . $e->getMessage(), [
+                        Log::error("Error updating bp_code and saving to tbl_agent_bp: " . $e->getMessage(), [
                             'doc_number' => $docNumber,
                             'bp_code' => $bpCode,
                             'error' => $e->getMessage(),

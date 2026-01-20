@@ -264,12 +264,12 @@ function frn_send_email($toUsers, $ccUsers, $subject, $htmlBody, $attachments = 
         $mail->isSMTP();
         $mail->Host = 'smtp.gmail.com';
         $mail->SMTPAuth = true;
-        $mail->Username = 'tlcreameryinc@gmail.com';
-        $mail->Password = 'kdvg bueb seul rfnw';
+        $mail->Username = 'tcreameryinc@gmail.com';
+        $mail->Password = 'cmjt lyuf gzzp dthg';
         $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
         $mail->Port = 587;
 
-        $mail->setFrom('tlcreameryinc@gmail.com', 'The Laguna Creamery Inc. (No-Reply)');
+        $mail->setFrom('tcreameryinc@gmail.com', 'The Laguna Creamery Inc. (No-Reply)');
         $mail->addReplyTo('no-reply@tlcreameryinc.com', 'TLCI IT Support (Do Not Reply)');
         $mail->isHTML(true);
         $mail->Subject = $subject;

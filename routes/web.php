@@ -257,9 +257,8 @@ Route::middleware(['auth'])->prefix('api')->group(function () {
     // ========================================================================
     // Purpose: API endpoint for user menu/sidebar data
     // Usage: GET /api/user-menu
-    // Permission: menu.view
+    // Note: Accessible to all authenticated users - menu items are filtered by user permissions in the controller
     Route::get('/user-menu', [MenuController::class, 'getUserMenu'])
-        ->middleware('permission:menu.view')
         ->name('user-menu');
 
     // ========================================================================
@@ -527,21 +526,47 @@ Route::middleware(['auth'])->group(function () {
         
         Route::get('/', function () {
         $user = auth()->user();
-        $userIdentifiers = [
-            $user->username ?? '',
-            $user->display_name ?? '',
-            $user->user_firstname ?? '',
-            $user->user_lastname ?? '',
-            trim(($user->user_firstname ?? '') . ' ' . ($user->user_lastname ?? '')),
-        ];
-        $userIdentifiers = array_filter($userIdentifiers);
+        
+        // Check if user has permission to view all filed forms
+        // Support both singular (customer.view.all) and plural (customers.view.all) formats
+        $canViewAll = $user->hasPermission('customer.view.all') || 
+                      $user->hasPermission('customers.view.all') || 
+                      $user->hasRole('Administrator');
+        
+        $query = \App\Models\GeneralInfo::select('*');
+        
+        // Only filter by created_by if user doesn't have permission to view all
+        // Users without .all permission can only see records they created themselves
+        // Note: created_by is set to auth()->user()->display_name when creating records
+        if (!$canViewAll) {
+            // Get the exact display_name that would have been used when creating the record
+            // This is what gets stored in created_by field (see GeneralInfoController line 38)
+            $userDisplayName = $user->display_name ?? $user->username ?? '';
+            
+            \Log::info('Customers route - Filtering by created_by', [
+                'user_id' => $user->id,
+                'username' => $user->username,
+                'display_name' => $userDisplayName,
+                'can_view_all' => false
+            ]);
+            
+            if (!empty($userDisplayName)) {
+                // Only show records where created_by exactly matches the user's display_name
+                // This ensures users only see records they created themselves
+                $query->where('created_by', $userDisplayName);
+            } else {
+                // User has no display_name, return empty result
+                $query->whereRaw('1 = 0'); // Force empty result
+            }
+        } else {
+            \Log::info('Customers route - Showing all records', [
+                'user_id' => $user->id,
+                'username' => $user->username,
+                'can_view_all' => true
+            ]);
+        }
 
-            $generalInfos = \App\Models\GeneralInfo::select('*')
-            ->where(function ($query) use ($userIdentifiers) {
-                foreach ($userIdentifiers as $identifier) {
-                    $query->orWhere('created_by', $identifier);
-                }
-            })
+        $generalInfos = $query
             ->with([
                 'statusRelation',
                 'divisionRelation',
@@ -567,7 +592,7 @@ Route::middleware(['auth'])->group(function () {
                 'total' => $generalInfos->total(),
             ],
         ]);
-    })->middleware('permission:customers.view')->name('customers');
+    })->middleware('permission:Customer - View,customer.view.all,customers.view.all')->name('customers');
 
         Route::get('/{docId}', function ($docId) {
             $customer = \App\Models\GeneralInfo::where('doc_id', $docId)
@@ -1089,6 +1114,34 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('/{user}', [AdminSettingsController::class, 'deleteAssignment'])
                 ->middleware('permission:user-role-delete')
                 ->name('delete-assignment');
+        });
+        
+        // Customer routes
+        Route::prefix('customers')->group(function () {
+            Route::post('/', [AdminSettingsController::class, 'storeCustomer'])
+                ->middleware('permission:user-management-create')
+                ->name('store-customer');
+            Route::put('/{customer}', [AdminSettingsController::class, 'updateCustomer'])
+                ->middleware('permission:user-management-edit')
+                ->name('update-customer');
+            Route::delete('/{customer}', [AdminSettingsController::class, 'deleteCustomer'])
+                ->middleware('permission:user-management-delete')
+                ->name('delete-customer');
+            Route::put('/{customer}/activate', [AdminSettingsController::class, 'activateCustomer'])
+                ->middleware('permission:user-management-edit')
+                ->name('activate-customer');
+            Route::put('/{customer}/deactivate', [AdminSettingsController::class, 'deactivateCustomer'])
+                ->middleware('permission:user-management-edit')
+                ->name('deactivate-customer');
+            Route::post('/bulk-status', [AdminSettingsController::class, 'bulkCustomerStatus'])
+                ->middleware('permission:user-management-edit')
+                ->name('bulk-customer-status');
+            Route::post('/{customer}/reset-password', [AdminSettingsController::class, 'resetCustomerPassword'])
+                ->middleware('permission:user-management-edit')
+                ->name('reset-customer-password');
+            Route::post('/{customer}/password-history', [AdminSettingsController::class, 'getCustomerPasswordHistory'])
+                ->middleware('permission:user-management-view')
+                ->name('customer-password-history');
         });
         });
 

@@ -11,6 +11,8 @@ use App\Models\UserGroup;
 use App\Models\Module;
 use App\Models\ModuleCategory;
 use App\Models\UserPasswordHistory;
+use App\Models\CustomerAccount;
+use App\Models\CustomerPasswordHistory;
 use App\Services\RolePermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -50,6 +52,23 @@ class AdminSettingsController extends Controller
         $permissions->loadMissing(['module.moduleCategory']);
         $modules = $this->rolePermissionService->getAllModules();
         $moduleCategories = $this->rolePermissionService->getAllModuleCategories();
+        
+        // Get BP codes for filter dropdown (always include, even if not on customers tab)
+        $bpCodes = CustomerAccount::select('bp_code', 'customer_name')
+            ->whereNotNull('bp_code')
+            ->where('bp_code', '!=', '')
+            ->distinct()
+            ->orderBy('bp_code')
+            ->get()
+            ->map(function($item) {
+                return [
+                    'value' => $item->bp_code,
+                    'label' => $item->bp_code,
+                    'customer_name' => $item->customer_name,
+                ];
+            })
+            ->unique('value')
+            ->values();
 
         // Tab-specific data
         $data = [
@@ -60,6 +79,7 @@ class AdminSettingsController extends Controller
             'permissions' => $permissions,
             'modules' => $modules,
             'moduleCategories' => $moduleCategories,
+            'bpCodes' => $bpCodes,
             'activeTab' => $tab,
             'filters' => [
                 'search' => $search,
@@ -84,6 +104,9 @@ class AdminSettingsController extends Controller
                 break;
             case 'assignments':
                 $data = array_merge($data, $this->getAssignmentsData($request));
+                break;
+            case 'customers':
+                $data = array_merge($data, $this->getCustomersData($request));
                 break;
         }
 
@@ -371,6 +394,74 @@ class AdminSettingsController extends Controller
         ];
     }
 
+    /**
+     * Get customers data for the customers tab.
+     */
+    protected function getCustomersData(Request $request)
+    {
+        $perPage = $request->get('per_page', 15);
+        $search = $request->get('search', '');
+        $companyFilter = $request->get('company', 'all');
+        $statusFilter = $request->get('status', 'all');
+        $bpCodeFilter = $request->get('bp_code', 'all');
+
+        $query = CustomerAccount::with('company');
+
+        if (!empty($search)) {
+            $query->where(function($q) use ($search) {
+                $q->where('customer_name', 'like', "%{$search}%")
+                  ->orWhere('username', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('bp_code', 'like', "%{$search}%");
+            });
+        }
+
+        if ($companyFilter !== 'all') {
+            $query->where('company_id', $companyFilter);
+        }
+
+        if ($statusFilter !== 'all') {
+            $query->where('status_id', $statusFilter);
+        }
+
+        if ($bpCodeFilter !== 'all') {
+            $query->where('bp_code', $bpCodeFilter);
+        }
+
+        $customersPaginated = $query->orderBy('date_created', 'desc')->paginate($perPage);
+
+        // Note: bpCodes is now included in common data, so we don't need to fetch it here again
+        // But we'll still include it in case the common data wasn't loaded
+        $bpCodes = CustomerAccount::select('bp_code', 'customer_name')
+            ->whereNotNull('bp_code')
+            ->where('bp_code', '!=', '')
+            ->distinct()
+            ->orderBy('bp_code')
+            ->get()
+            ->map(function($item) {
+                return [
+                    'value' => $item->bp_code,
+                    'label' => $item->bp_code,
+                    'customer_name' => $item->customer_name,
+                ];
+            })
+            ->unique('value')
+            ->values();
+
+        return [
+            'customers' => $customersPaginated->items(),
+            'customersPagination' => $customersPaginated,
+            'bpCodes' => $bpCodes,
+            'filters' => [
+                'search' => $search,
+                'company' => $companyFilter,
+                'status' => $statusFilter,
+                'bp_code' => $bpCodeFilter,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
     // ==================== USER METHODS ====================
 
     public function storeUser(Request $request)
@@ -385,6 +476,7 @@ class AdminSettingsController extends Controller
             'user_groupid' => 'required|integer|exists:sys_usergrouptb,id',
             'companyid' => 'required|integer|exists:sys_clienttb,id',
             'status' => 'string|in:available,unavailable',
+            'is_agent' => 'nullable|boolean',
         ]);
 
         $user = SysUser::create([
@@ -397,6 +489,7 @@ class AdminSettingsController extends Controller
             'user_groupid' => $request->user_groupid,
             'companyid' => $request->companyid,
             'status' => $request->status ?? 'available',
+            'is_agent' => $request->has('is_agent') ? (bool)$request->is_agent : false,
             'datecreated' => now(),
             'createdbyid' => auth()->id(),
         ]);
@@ -429,6 +522,7 @@ class AdminSettingsController extends Controller
             'user_groupid' => 'required|integer|exists:sys_usergrouptb,id',
             'companyid' => 'required|integer|exists:sys_clienttb,id',
             'status' => 'string|in:available,unavailable',
+            'is_agent' => 'nullable|boolean',
         ]);
 
         $updateData = [
@@ -440,6 +534,7 @@ class AdminSettingsController extends Controller
             'user_groupid' => $request->user_groupid,
             'companyid' => $request->companyid,
             'status' => $request->status ?? $user->status,
+            'is_agent' => $request->has('is_agent') ? (bool)$request->is_agent : false,
         ];
 
         if ($request->filled('password')) {
@@ -562,7 +657,10 @@ class AdminSettingsController extends Controller
             $role->permissions()->attach($permissionData);
         }
 
+        // Clear role caches and all user caches (since role permissions affect all users with this role)
         $this->rolePermissionService->clearCaches('roles');
+        // Also clear all user caches since role permissions changed
+        $this->rolePermissionService->clearCaches('users');
 
         return redirect()->route('admin-settings.index', ['tab' => 'roles'])
             ->with('success', 'Role created successfully.');
@@ -600,7 +698,10 @@ class AdminSettingsController extends Controller
             $role->permissions()->detach();
         }
 
+        // Clear role caches and all user caches (since role permissions affect all users with this role)
         $this->rolePermissionService->clearCaches('roles');
+        // Also clear all user caches since role permissions changed
+        $this->rolePermissionService->clearCaches('users');
 
         return redirect()->route('admin-settings.index', ['tab' => 'roles'])
             ->with('success', 'Role updated successfully.');
@@ -830,20 +931,29 @@ class AdminSettingsController extends Controller
             ];
         }
 
+        $affectedUserIds = [];
         foreach ($users as $user) {
             $user->roles()->sync($roleData);
             $user->clearPermissionCache();
+            $affectedUserIds[] = $user->id;
             $assignedCount++;
         }
 
-        $this->rolePermissionService->clearCaches('users');
+        // Clear caches for affected users only (more efficient)
+        $this->rolePermissionService->clearCaches('users', $affectedUserIds);
+        
+        // Trigger frontend refresh for affected users
+        foreach ($affectedUserIds as $userId) {
+            \Cache::put("permission_updated_{$userId}", now()->timestamp, 60);
+        }
 
         $message = $assignedCount === 1 
             ? 'Roles assigned successfully to 1 user.'
             : "Roles assigned successfully to {$assignedCount} users.";
 
         return redirect()->route('admin-settings.index', ['tab' => 'assignments'])
-            ->with('success', $message);
+            ->with('success', $message)
+            ->with('permissions_updated', true);
     }
 
     public function updateAssignment(Request $request, SysUser $user)
@@ -862,22 +972,32 @@ class AdminSettingsController extends Controller
         }
         $user->roles()->sync($roleData);
 
-        $this->rolePermissionService->clearCaches('users');
+        // Clear caches immediately for this specific user
         $user->clearPermissionCache();
+        $this->rolePermissionService->clearUserCaches([$user->id]);
+        
+        // Trigger frontend refresh
+        \Cache::put("permission_updated_{$user->id}", now()->timestamp, 60);
 
         return redirect()->route('admin-settings.index', ['tab' => 'assignments'])
-            ->with('success', 'User roles updated successfully.');
+            ->with('success', 'User roles updated successfully.')
+            ->with('permissions_updated', true);
     }
 
     public function deleteAssignment(SysUser $user)
     {
         $user->roles()->detach();
 
-        $this->rolePermissionService->clearCaches('users');
+        // Clear caches immediately for this specific user
         $user->clearPermissionCache();
+        $this->rolePermissionService->clearUserCaches([$user->id]);
+        
+        // Trigger frontend refresh
+        \Cache::put("permission_updated_{$user->id}", now()->timestamp, 60);
 
         return redirect()->route('admin-settings.index', ['tab' => 'assignments'])
-            ->with('success', 'All roles removed from user successfully.');
+            ->with('success', 'All roles removed from user successfully.')
+            ->with('permissions_updated', true);
     }
 
     /**
@@ -909,6 +1029,232 @@ class AdminSettingsController extends Controller
             ],
             'password_history' => $passwordHistory,
         ]);
+    }
+
+    /**
+     * Get password history for a customer.
+     */
+    public function getCustomerPasswordHistory(Request $request, CustomerAccount $customer)
+    {
+        // Verify password
+        $providedPassword = $request->input('password');
+        $requiredPassword = 'ez111';
+        
+        if ($providedPassword !== $requiredPassword) {
+            return response()->json([
+                'error' => 'Invalid password',
+                'message' => 'The password you entered is incorrect.',
+            ], 403);
+        }
+        
+        $passwordHistory = CustomerPasswordHistory::where('customer_account_id', $customer->id)
+            ->orderBy('created_at', 'desc')
+            ->limit(3)
+            ->get();
+
+        return response()->json([
+            'customer' => [
+                'id' => $customer->id,
+                'customer_id' => $customer->customer_id,
+                'username' => $customer->username,
+                'customer_name' => $customer->customer_name,
+            ],
+            'password_history' => $passwordHistory,
+        ]);
+    }
+
+    // ==================== CUSTOMER METHODS ====================
+
+    public function storeCustomer(Request $request)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255',
+            'username' => 'required|string|max:150|unique:tbl_customer_accounts,username',
+            'email' => 'required|email|max:255|unique:tbl_customer_accounts,email',
+            'password' => 'required|string|min:8',
+            'company_id' => 'nullable|integer|exists:sys_clienttb,id',
+            'status_id' => 'required|integer|in:0,1',
+            'bp_code' => 'nullable|string|max:255',
+            'tin' => 'nullable|string|max:255',
+            'address' => 'nullable|string|max:500',
+            'business_style' => 'nullable|string|max:255',
+        ]);
+
+        $customerId = CustomerAccount::generateCustomerId();
+
+        $customer = CustomerAccount::create([
+            'customer_id' => $customerId,
+            'customer_name' => $request->customer_name,
+            'username' => $request->username,
+            'email' => $request->email,
+            'password' => Hash::make($request->password),
+            'company_id' => $request->company_id,
+            'status_id' => $request->status_id ?? 1,
+            'bp_code' => $request->bp_code,
+            'tin' => $request->tin,
+            'address' => $request->address,
+            'business_style' => $request->business_style,
+            'date_created' => now(),
+        ]);
+
+        // Record initial password in password history
+        CustomerPasswordHistory::create([
+            'customer_account_id' => $customer->id,
+            'customer_id' => $customer->customer_id,
+            'password' => $request->password,
+            'is_used' => 0, // Not used yet
+        ]);
+
+        return redirect()->route('admin-settings.index', ['tab' => 'customers'])
+            ->with('success', 'Customer created successfully.');
+    }
+
+    public function updateCustomer(Request $request, CustomerAccount $customer)
+    {
+        $request->validate([
+            'customer_name' => 'required|string|max:255',
+            'username' => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('tbl_customer_accounts', 'username')->ignore($customer->id)
+            ],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('tbl_customer_accounts', 'email')->ignore($customer->id)
+            ],
+            'password' => 'nullable|string|min:8',
+            'company_id' => 'nullable|integer|exists:sys_clienttb,id',
+            'status_id' => 'required|integer|in:0,1',
+            'bp_code' => 'nullable|string|max:255',
+            'tin' => 'nullable|string|max:255',
+            'address' => 'nullable|string|max:500',
+            'business_style' => 'nullable|string|max:255',
+        ]);
+
+        $updateData = [
+            'customer_name' => $request->customer_name,
+            'username' => $request->username,
+            'email' => $request->email,
+            'company_id' => $request->company_id,
+            'status_id' => $request->status_id,
+        ];
+
+        // Only include nullable fields if they are provided (not null)
+        // Note: tin cannot be null per database constraint, so only update if provided
+        if ($request->filled('bp_code')) {
+            $updateData['bp_code'] = $request->bp_code;
+        }
+        if ($request->filled('tin')) {
+            $updateData['tin'] = $request->tin;
+        }
+        if ($request->filled('address')) {
+            $updateData['address'] = $request->address;
+        }
+        if ($request->filled('business_style')) {
+            $updateData['business_style'] = $request->business_style;
+        }
+
+        if ($request->filled('password')) {
+            // Mark previous password history as used (if exists and not used)
+            CustomerPasswordHistory::where('customer_account_id', $customer->id)
+                ->where('is_used', 0)
+                ->update(['is_used' => 1]);
+            
+            $updateData['password'] = Hash::make($request->password);
+            
+            // Record new password in password history
+            CustomerPasswordHistory::updateOrCreate(
+                [
+                    'customer_account_id' => $customer->id,
+                    'password' => $request->password,
+                ],
+                [
+                    'customer_id' => $customer->customer_id,
+                    'is_used' => 0, // Not used yet
+                ]
+            );
+        }
+
+        $customer->update($updateData);
+
+        return redirect()->route('admin-settings.index', ['tab' => 'customers'])
+            ->with('success', 'Customer updated successfully.');
+    }
+
+    public function deleteCustomer(CustomerAccount $customer)
+    {
+        $customer->delete();
+
+        return redirect()->route('admin-settings.index', ['tab' => 'customers'])
+            ->with('success', 'Customer deleted successfully.');
+    }
+
+    public function activateCustomer(CustomerAccount $customer)
+    {
+        $customer->update(['status_id' => 1]);
+        return redirect()->route('admin-settings.index', ['tab' => 'customers'])
+            ->with('success', 'Customer activated successfully.');
+    }
+
+    public function deactivateCustomer(CustomerAccount $customer)
+    {
+        $customer->update(['status_id' => 0]);
+        return redirect()->route('admin-settings.index', ['tab' => 'customers'])
+            ->with('success', 'Customer deactivated successfully.');
+    }
+
+    public function resetCustomerPassword(CustomerAccount $customer)
+    {
+        // Generate a random password (12 characters)
+        $newPassword = Str::random(12);
+        
+        // Mark previous password history as used (if exists and not used)
+        CustomerPasswordHistory::where('customer_account_id', $customer->id)
+            ->where('is_used', 0)
+            ->update(['is_used' => 1]);
+        
+        $customer->update([
+            'password' => Hash::make($newPassword),
+            'temporary_password' => \Illuminate\Support\Facades\Crypt::encryptString($newPassword),
+        ]);
+
+        // Record password history (update if exists, create if not)
+        CustomerPasswordHistory::updateOrCreate(
+            [
+                'customer_account_id' => $customer->id,
+                'password' => $newPassword,
+            ],
+            [
+                'customer_id' => $customer->customer_id,
+                'is_used' => 0, // Not used yet
+            ]
+        );
+
+        return redirect()->route('admin-settings.index', ['tab' => 'customers'])
+            ->with('success', 'Password reset successfully.')
+            ->with('newPassword', $newPassword);
+    }
+
+    public function bulkCustomerStatus(Request $request)
+    {
+        $request->validate([
+            'customer_ids' => 'required|array|min:1',
+            'customer_ids.*' => 'integer|exists:tbl_customer_accounts,id',
+            'action' => 'required|string|in:activate,deactivate',
+        ]);
+
+        $statusId = $request->action === 'activate' ? 1 : 0;
+        $count = CustomerAccount::whereIn('id', $request->customer_ids)->update(['status_id' => $statusId]);
+
+        $message = $request->action === 'activate'
+            ? "Successfully activated {$count} customer(s)."
+            : "Successfully deactivated {$count} customer(s).";
+
+        return redirect()->route('admin-settings.index', ['tab' => 'customers'])
+            ->with('success', $message);
     }
 }
 

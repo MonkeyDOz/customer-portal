@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
-import { Building2, LogOut, User, Mail, Hash, CheckCircle, XCircle, Calendar, Briefcase, FileText, ArrowRight } from 'lucide-react';
+import { Building2, LogOut, User, Mail, Hash, CheckCircle, XCircle, Calendar, Briefcase, FileText, ArrowRight, Loader2 } from 'lucide-react';
 import { router, usePage } from '@inertiajs/react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/Components/ui/dialog";
 import Layout from '@/Layouts/Layout';
 
 export default function CustomerDashboard({ customer: customerProp }) {
@@ -11,8 +13,98 @@ export default function CustomerDashboard({ customer: customerProp }) {
     const customer = customerProp || page.props.auth?.customer;
     const { theme } = useTheme();
 
+    // OTP flow state
+    const [bpCodeDialogOpen, setBpCodeDialogOpen] = useState(false);
+    const [otpDialogOpen, setOtpDialogOpen] = useState(false);
+    const [bpCode, setBpCode] = useState('');
+    const [otp, setOtp] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const [successMessage, setSuccessMessage] = useState('');
+
     const handleLogout = () => {
         router.post(route('customer.logout'));
+    };
+
+    const handleViewStatementClick = (e) => {
+        e.preventDefault();
+        setBpCode('');
+        setError('');
+        setSuccessMessage('');
+        setBpCodeDialogOpen(true);
+    };
+
+    const handleBpCodeSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        setError('');
+        setSuccessMessage('');
+
+        try {
+            const response = await fetch(route('customer.statements.generate-otp'), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({ bp_code: bpCode }),
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                setSuccessMessage(data.message);
+                setBpCodeDialogOpen(false);
+                setOtp('');
+                setOtpDialogOpen(true);
+            } else {
+                setError(data.message || 'Failed to generate OTP. Please try again.');
+            }
+        } catch (err) {
+            setError('An error occurred. Please try again.');
+            console.error('Error generating OTP:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleOtpSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        setError('');
+        setSuccessMessage('');
+
+        try {
+            const response = await fetch(route('customer.statements.verify-otp'), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({ bp_code: bpCode, otp: otp }),
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                setOtpDialogOpen(false);
+                setBpCode('');
+                setOtp('');
+                setError('');
+                setSuccessMessage('');
+                // Redirect to statements page
+                router.visit(route('customer.statements.index'));
+            } else {
+                setError(data.message || 'Invalid OTP. Please try again.');
+            }
+        } catch (err) {
+            setError('An error occurred. Please try again.');
+            console.error('Error verifying OTP:', err);
+        } finally {
+            setLoading(false);
+        }
     };
 
     const getStatusDisplay = (statusId) => {
@@ -151,39 +243,148 @@ export default function CustomerDashboard({ customer: customerProp }) {
                         </p>
                     </div>
                     <div className="p-4 sm:p-6">
-                        <Link href={route('customer.statements.index')}>
-                            <div className={`group flex items-center justify-between p-4 rounded-lg border transition-all duration-200 cursor-pointer ${
+                        <div 
+                            onClick={handleViewStatementClick}
+                            className={`group flex items-center justify-between p-4 rounded-lg border transition-all duration-200 cursor-pointer ${
                                 theme === 'dark'
                                     ? 'bg-slate-700/50 border-slate-600 hover:bg-slate-700 hover:border-slate-500'
                                     : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                            }`}>
-                                <div className="flex items-center gap-4">
-                                    <div className={`p-3 rounded-lg transition-colors duration-200 ${
-                                        theme === 'dark' ? 'bg-slate-600' : 'bg-blue-100'
-                                    }`}>
-                                        <FileText className={`h-6 w-6 transition-colors duration-200 ${
-                                            theme === 'dark' ? 'text-slate-200' : 'text-blue-600'
-                                        }`} />
-                                    </div>
-                                    <div>
-                                        <h4 className={`font-semibold transition-colors duration-200 ${
-                                            theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
-                                        }`}>
-                                            View Statement of Account
-                                        </h4>
-                                        <p className={`text-sm transition-colors duration-200 ${
-                                            theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
-                                        }`}>
-                                            View and print your account statements
-                                        </p>
-                                    </div>
+                            }`}
+                        >
+                            <div className="flex items-center gap-4">
+                                <div className={`p-3 rounded-lg transition-colors duration-200 ${
+                                    theme === 'dark' ? 'bg-slate-600' : 'bg-blue-100'
+                                }`}>
+                                    <FileText className={`h-6 w-6 transition-colors duration-200 ${
+                                        theme === 'dark' ? 'text-slate-200' : 'text-blue-600'
+                                    }`} />
                                 </div>
-                                <ArrowRight className={`h-5 w-5 transition-all duration-200 ${
-                                    theme === 'dark' ? 'text-slate-400 group-hover:text-slate-200 group-hover:translate-x-1' : 'text-slate-500 group-hover:text-slate-700 group-hover:translate-x-1'
-                                }`} />
+                                <div>
+                                    <h4 className={`font-semibold transition-colors duration-200 ${
+                                        theme === 'dark' ? 'text-slate-100' : 'text-slate-900'
+                                    }`}>
+                                        View Statement of Account
+                                    </h4>
+                                    <p className={`text-sm transition-colors duration-200 ${
+                                        theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                                    }`}>
+                                        View and print your account statements
+                                    </p>
+                                </div>
                             </div>
-                        </Link>
+                            <ArrowRight className={`h-5 w-5 transition-all duration-200 ${
+                                theme === 'dark' ? 'text-slate-400 group-hover:text-slate-200 group-hover:translate-x-1' : 'text-slate-500 group-hover:text-slate-700 group-hover:translate-x-1'
+                            }`} />
+                        </div>
                     </div>
+
+                    {/* BP Code Dialog */}
+                    <Dialog open={bpCodeDialogOpen} onOpenChange={setBpCodeDialogOpen}>
+                        <DialogContent className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'}`}>
+                            <DialogHeader>
+                                <DialogTitle className={theme === 'dark' ? 'text-slate-100' : 'text-slate-900'}>
+                                    Enter BP Code
+                                </DialogTitle>
+                                <DialogDescription className={theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}>
+                                    Please enter your BP Code to receive an OTP for accessing your Statement of Account.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <form onSubmit={handleBpCodeSubmit} className="space-y-4">
+                                <div>
+                                    <Input
+                                        type="text"
+                                        value={bpCode}
+                                        onChange={(e) => setBpCode(e.target.value)}
+                                        placeholder="Enter BP Code"
+                                        required
+                                        disabled={loading}
+                                        className={theme === 'dark' ? 'bg-slate-700 border-slate-600 text-slate-100' : ''}
+                                    />
+                                </div>
+                                {error && (
+                                    <p className="text-sm text-red-500">{error}</p>
+                                )}
+                                {successMessage && (
+                                    <p className="text-sm text-green-500">{successMessage}</p>
+                                )}
+                                <div className="flex justify-end gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => {
+                                            setBpCodeDialogOpen(false);
+                                            setBpCode('');
+                                            setError('');
+                                            setSuccessMessage('');
+                                        }}
+                                        disabled={loading}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        disabled={loading}
+                                    >
+                                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Send OTP
+                                    </Button>
+                                </div>
+                            </form>
+                        </DialogContent>
+                    </Dialog>
+
+                    {/* OTP Verification Dialog */}
+                    <Dialog open={otpDialogOpen} onOpenChange={setOtpDialogOpen}>
+                        <DialogContent className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'}`}>
+                            <DialogHeader>
+                                <DialogTitle className={theme === 'dark' ? 'text-slate-100' : 'text-slate-900'}>
+                                    Enter OTP
+                                </DialogTitle>
+                                <DialogDescription className={theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}>
+                                    Please enter the 6-digit OTP that was sent to your email address.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <form onSubmit={handleOtpSubmit} className="space-y-4">
+                                <div>
+                                    <Input
+                                        type="text"
+                                        value={otp}
+                                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                        placeholder="Enter 6-digit OTP"
+                                        maxLength={6}
+                                        required
+                                        disabled={loading}
+                                        className={theme === 'dark' ? 'bg-slate-700 border-slate-600 text-slate-100 text-center text-2xl tracking-widest' : 'text-center text-2xl tracking-widest'}
+                                    />
+                                </div>
+                                {error && (
+                                    <p className="text-sm text-red-500">{error}</p>
+                                )}
+                                <div className="flex justify-end gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => {
+                                            setOtpDialogOpen(false);
+                                            setOtp('');
+                                            setError('');
+                                            setSuccessMessage('');
+                                        }}
+                                        disabled={loading}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        disabled={loading || otp.length !== 6}
+                                    >
+                                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Verify OTP
+                                    </Button>
+                                </div>
+                            </form>
+                        </DialogContent>
+                    </Dialog>
                 </div>
 
                 {/* Profile Information */}

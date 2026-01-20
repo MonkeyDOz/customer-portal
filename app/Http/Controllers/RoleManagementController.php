@@ -131,7 +131,7 @@ class RoleManagementController extends Controller
             $role->permissions()->attach($permissionData);
         }
 
-        // Clear relevant caches
+        // Clear relevant caches - new role affects role lists
         $this->rolePermissionService->clearCaches('roles');
 
         return redirect()->route('role-management.index')
@@ -215,11 +215,14 @@ class RoleManagementController extends Controller
             $role->permissions()->detach();
         }
 
-        // Clear relevant caches
+        // Clear relevant caches - role permissions affect all users with this role
         $this->rolePermissionService->clearCaches('roles');
+        // Also clear all user caches since role permissions changed
+        $this->rolePermissionService->clearCaches('users');
 
         return redirect()->route('role-management.index')
-            ->with('success', 'Role updated successfully.');
+            ->with('success', 'Role updated successfully.')
+            ->with('permissions_updated', true);
     }
 
     /**
@@ -236,11 +239,13 @@ class RoleManagementController extends Controller
         $role->permissions()->detach();
         $role->delete();
 
-        // Clear relevant caches
+        // Clear relevant caches - role deletion affects all users who had this role
         $this->rolePermissionService->clearCaches('roles');
+        $this->rolePermissionService->clearCaches('users');
 
         return redirect()->route('role-management.index')
-            ->with('success', 'Role deleted successfully.');
+            ->with('success', 'Role deleted successfully.')
+            ->with('permissions_updated', true);
     }
 
     /**

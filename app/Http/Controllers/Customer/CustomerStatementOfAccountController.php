@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\StatementOfAccount;
+use App\Models\CustomerAccount;
+use App\Services\CustomerOTPService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 class CustomerStatementOfAccountController extends Controller
@@ -191,6 +194,142 @@ class CustomerStatementOfAccountController extends Controller
             'autoPrint' => $autoPrint,
             'logoDataUrl' => $logoDataUrl,
         ]);
+    }
+
+    /**
+     * Generate and send OTP for Statement of Account access
+     */
+    public function generateOTP(Request $request)
+    {
+        $request->validate([
+            'bp_code' => 'required|string|max:255',
+        ]);
+
+        try {
+            // Find customer by BP Code
+            $customer = CustomerAccount::where('bp_code', $request->bp_code)
+                ->whereNotNull('email')
+                ->where('email', '!=', '')
+                ->first();
+
+            if (!$customer) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No customer account found with the provided BP Code.',
+                ], 404);
+            }
+
+            // Generate OTP
+            $otpService = new CustomerOTPService();
+            $otp = $otpService->generateOTP();
+
+            // Save OTP to customer account
+            $customer->otp_code = $otp;
+            $customer->save();
+
+            // Send OTP email
+            $emailResult = $otpService->sendOTPEmail($customer, $otp);
+
+            if (!$emailResult['success']) {
+                // Clear OTP if email failed
+                $customer->otp_code = null;
+                $customer->save();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => $emailResult['message'],
+                ], 500);
+            }
+
+            Log::info("OTP generated and sent", [
+                'customer_id' => $customer->id,
+                'bp_code' => $customer->bp_code,
+                'email' => $customer->email,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'OTP has been sent to your email address.',
+            ]);
+
+        } catch (\Throwable $e) {
+            Log::error("Failed to generate OTP", [
+                'bp_code' => $request->bp_code,
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            $errorMessage = 'An error occurred while generating OTP. Please try again.';
+            
+            // In development, include more details
+            if (config('app.debug')) {
+                $errorMessage .= ' Error: ' . $e->getMessage();
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => $errorMessage,
+            ], 500);
+        }
+    }
+
+    /**
+     * Verify OTP and grant access to Statement of Account
+     */
+    public function verifyOTP(Request $request)
+    {
+        $request->validate([
+            'bp_code' => 'required|string|max:255',
+            'otp' => 'required|string|size:6',
+        ]);
+
+        try {
+            // Find customer by BP Code
+            $customer = CustomerAccount::where('bp_code', $request->bp_code)->first();
+
+            if (!$customer) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No customer account found with the provided BP Code.',
+                ], 404);
+            }
+
+            // Verify OTP
+            if (!$customer->otp_code || $customer->otp_code !== $request->otp) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Invalid OTP. Please check and try again.',
+                ], 400);
+            }
+
+            // Clear OTP after successful verification
+            $customer->otp_code = null;
+            $customer->save();
+
+            Log::info("OTP verified successfully", [
+                'customer_id' => $customer->id,
+                'bp_code' => $customer->bp_code,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'OTP verified successfully. Redirecting to Statement of Account...',
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error("Failed to verify OTP", [
+                'bp_code' => $request->bp_code,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'An error occurred while verifying OTP. Please try again.',
+            ], 500);
+        }
     }
 
     /**

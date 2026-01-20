@@ -522,7 +522,20 @@ class RTVController extends Controller
             return $this->formatDocNumber($seriesNumber);
         }
 
-        return $this->formatDocNumber('RTV:' . now()->format('YmdHis') . rand(1000, 9999));
+        // Get the numeric identifier from work_flow_type table for RTV
+        $prefix = \App\Models\WorkflowType::getDocNumberPrefix('RTV') ?? '0404';
+        // Format: prefix + YY + MM + DD + HH + MM
+        // Example: 04042601120913 (prefix + 26 + 01 + 12 + 09 + 13)
+        $currentTime = now();
+        $docNum = $prefix . $currentTime->format('ymdHi');
+        
+        // If duplicate exists, add 2 minutes and try again
+        while (\App\Models\RTV::where('doc_num', $docNum)->exists()) {
+            $currentTime = $currentTime->addMinutes(2);
+            $docNum = $prefix . $currentTime->format('ymdHi');
+        }
+
+        return $docNum;
     }
 
     /**
@@ -672,25 +685,26 @@ class RTVController extends Controller
     }
 
     /**
-     * Ensure doc numbers consistently use the RTV prefix.
+     * Ensure doc numbers consistently use the numeric RTV prefix.
      */
     private function formatDocNumber(string $docNum): string
     {
         $trimmed = trim($docNum);
 
         if ($trimmed === '') {
-            return 'RTV:';
+            $prefix = \App\Models\WorkflowType::getDocNumberPrefix('RTV') ?? '0404';
+            return $prefix;
         }
 
-        if (stripos($trimmed, 'RTV:') === 0) {
-            return $trimmed;
-        }
-
-        $colonPos = strpos($trimmed, ':');
-        $suffix = $colonPos !== false ? substr($trimmed, $colonPos + 1) : $trimmed;
-        $suffix = ltrim($suffix, ':');
-
-        return 'RTV:' . $suffix;
+        // Remove "RTV:" prefix if present
+        $trimmed = preg_replace('/^RTV:/i', '', $trimmed);
+        
+        $prefix = \App\Models\WorkflowType::getDocNumberPrefix('RTV') ?? '0404';
+        
+        // If it already starts with the numeric prefix, use as-is, otherwise prepend it
+        return str_starts_with($trimmed, $prefix) 
+            ? $trimmed 
+            : $prefix . $trimmed;
     }
 
     /**

@@ -433,10 +433,18 @@ class SOController extends Controller
      */
     public function generateServiceOrderNumberApi()
     {
-        // Generate timestamp-based service order number in format: YYYYMMDDHHMMSSmmmm
-        // Similar to "OS:202511171051412540" but without "OS:" prefix
-        $timestamp = now()->format('YmdHis') . substr((string)(microtime(true) * 10000), -4);
-        $serviceOrder = $timestamp;
+        // Get the numeric identifier from work_flow_type table for SO
+        $prefix = \App\Models\WorkflowType::getDocNumberPrefix('SO') ?? '0303';
+        // Format: prefix + YY + MM + DD + HH + MM
+        // Example: 03032601120913 (prefix + 26 + 01 + 12 + 09 + 13)
+        $currentTime = now();
+        $serviceOrder = $prefix . $currentTime->format('ymdHi');
+        
+        // If duplicate exists, add 2 minutes and try again
+        while (\App\Models\SalesOrder::where('service_order', $serviceOrder)->exists()) {
+            $currentTime = $currentTime->addMinutes(2);
+            $serviceOrder = $prefix . $currentTime->format('ymdHi');
+        }
 
         return response()->json([
             'success' => true,
@@ -573,31 +581,25 @@ class SOController extends Controller
 
     /**
      * Generate unique service order number
-     * Format: YYYYMMDDHHMMSSmmmSSS (year, month, day, hour, minute, second, millisecond, sequential)
+     * Format: prefix + YY + MM + DD + HH + MM
+     * Example: 03032601120913 (prefix + 26 + 01 + 12 + 09 + 13)
      */
     private function generateServiceOrderNumber(): string
     {
-        $now = now();
-        $baseNumber = $now->format('YmdHis') . sprintf('%03d', $now->millisecond);
-
-        // Get the last 3 digits for sequential numbering (000-999)
-        $lastRecord = SalesOrder::where('service_order', 'like', $baseNumber . '%')
-            ->orderBy('service_order', 'desc')
-            ->first();
-
-        $sequential = '000';
-        if ($lastRecord && $lastRecord->service_order) {
-            $existingSequential = substr($lastRecord->service_order, -3);
-            $nextSequential = (int) $existingSequential + 1;
-            $sequential = str_pad($nextSequential, 3, '0', STR_PAD_LEFT);
-
-            // Reset to 000 if we exceed 999
-            if ($nextSequential > 999) {
-                $sequential = '000';
-            }
+        // Get the numeric identifier from work_flow_type table for SO
+        $prefix = \App\Models\WorkflowType::getDocNumberPrefix('SO') ?? '0303';
+        
+        // Format: prefix + YY + MM + DD + HH + MM
+        $currentTime = now();
+        $serviceOrder = $prefix . $currentTime->format('ymdHi');
+        
+        // If duplicate exists, add 2 minutes and try again
+        while (\App\Models\SalesOrder::where('service_order', $serviceOrder)->exists()) {
+            $currentTime = $currentTime->addMinutes(2);
+            $serviceOrder = $prefix . $currentTime->format('ymdHi');
         }
 
-        return $baseNumber . $sequential;
+        return $serviceOrder;
     }
 
     /**

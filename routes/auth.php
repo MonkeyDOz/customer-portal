@@ -79,6 +79,13 @@ Route::middleware('auth:customer')->prefix('customer')->name('customer.')->group
     Route::get('statements/{id}/print', [\App\Http\Controllers\Customer\CustomerStatementOfAccountController::class, 'print'])
         ->name('statements.print');
     
+    // OTP routes for Statement of Account access
+    Route::post('statements/generate-otp', [\App\Http\Controllers\Customer\CustomerStatementOfAccountController::class, 'generateOTP'])
+        ->name('statements.generate-otp');
+    
+    Route::post('statements/verify-otp', [\App\Http\Controllers\Customer\CustomerStatementOfAccountController::class, 'verifyOTP'])
+        ->name('statements.verify-otp');
+    
     Route::post('logout', [CustomerLoginController::class, 'destroy'])
         ->name('logout');
 });

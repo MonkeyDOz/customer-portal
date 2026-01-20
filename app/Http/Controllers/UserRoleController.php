@@ -125,15 +125,22 @@ class UserRoleController extends Controller
             ];
         }
 
+        $affectedUserIds = [];
         // Assign roles to each user
         foreach ($users as $user) {
             $user->roles()->sync($roleData);
             $user->clearPermissionCache();
+            $affectedUserIds[] = $user->id;
             $assignedCount++;
         }
 
-        // Clear relevant caches
-        $this->rolePermissionService->clearCaches('users');
+        // Clear caches for affected users only (more efficient and immediate)
+        $this->rolePermissionService->clearCaches('users', $affectedUserIds);
+        
+        // Trigger frontend refresh for affected users
+        foreach ($affectedUserIds as $userId) {
+            \Cache::put("permission_updated_{$userId}", now()->timestamp, 60);
+        }
 
         $message = $assignedCount === 1 
             ? 'Roles assigned successfully to 1 user.'
@@ -190,12 +197,16 @@ class UserRoleController extends Controller
         }
         $user->roles()->sync($roleData);
 
-        // Clear relevant caches
-        $this->rolePermissionService->clearCaches('users');
+        // Clear caches immediately for this specific user
         $user->clearPermissionCache();
+        $this->rolePermissionService->clearUserCaches([$user->id]);
+        
+        // Trigger frontend refresh
+        \Cache::put("permission_updated_{$user->id}", now()->timestamp, 60);
 
         return redirect()->route('user-role.index')
-            ->with('success', 'User roles updated successfully.');
+            ->with('success', 'User roles updated successfully.')
+            ->with('permissions_updated', true);
     }
 
     /**
@@ -205,12 +216,16 @@ class UserRoleController extends Controller
     {
         $user->roles()->detach();
 
-        // Clear relevant caches
-        $this->rolePermissionService->clearCaches('users');
+        // Clear caches immediately for this specific user
         $user->clearPermissionCache();
+        $this->rolePermissionService->clearUserCaches([$user->id]);
+        
+        // Trigger frontend refresh
+        \Cache::put("permission_updated_{$user->id}", now()->timestamp, 60);
 
         return redirect()->route('user-role.index')
-            ->with('success', 'All roles removed from user successfully.');
+            ->with('success', 'All roles removed from user successfully.')
+            ->with('permissions_updated', true);
     }
 
     /**

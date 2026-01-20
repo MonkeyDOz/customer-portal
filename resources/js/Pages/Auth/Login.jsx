@@ -213,18 +213,28 @@ export default function Login({ status, canResetPassword, logoDataUrl }) {
                                 </form>
 
                                 {/* Footer */}
-                                <div className="mt-8 text-center">
-                                    <p className="text-sm text-gray-500">
-                                        Need help?{' '}
-                                        <a 
-                                            href="https://force.carmensbest.com.ph/it-ticket/login.php" 
-                                            target="_blank" 
-                                            rel="noopener noreferrer"
-                                            className="text-blue-600 hover:text-blue-500 font-medium"
+                                <div className="mt-8 space-y-4">
+                                    <div className="text-center">
+                                        <Link
+                                            href={route('customer.login')}
+                                            className="inline-flex items-center justify-center w-full py-2.5 px-4 border border-gray-300 rounded-xl text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-200"
                                         >
-                                            Contact support
-                                        </a>
-                                    </p>
+                                            Customer Login
+                                        </Link>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="text-sm text-gray-500">
+                                            Need help?{' '}
+                                            <a 
+                                                href="https://force.carmensbest.com.ph/it-ticket/login.php" 
+                                                target="_blank" 
+                                                rel="noopener noreferrer"
+                                                className="text-blue-600 hover:text-blue-500 font-medium"
+                                            >
+                                                Contact support
+                                            </a>
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
                         </div>

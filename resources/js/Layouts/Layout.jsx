@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react'
+import { Link, usePage, router } from '@inertiajs/react'
 import { Button } from "@/Components/ui/button"
 import { 
   Menu
@@ -50,6 +50,18 @@ export default function Layout({ children, auth }) {
       window.removeEventListener('storage', onStorage)
     }
   }, [])
+  
+  // Check if permissions were updated from server
+  useEffect(() => {
+    if (props.permissions_updated) {
+      // Clear menu cache and refresh
+      localStorage.removeItem('user_menu_data')
+      localStorage.removeItem('user_menu_timestamp')
+      window.dispatchEvent(new CustomEvent('menu:refresh'))
+      // Reload page data using Inertia to get fresh permissions
+      router.reload({ only: ['auth'] })
+    }
+  }, [props.permissions_updated, props])
 
   // React when the server-provided permissions actually change in props
   useEffect(() => {

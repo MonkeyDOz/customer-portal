@@ -2,6 +2,7 @@ import '../css/app.css';
 import './bootstrap';
 
 import { createInertiaApp } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -44,3 +45,18 @@ createInertiaApp({
         showDelay: 0,
     },
 });
+
+// Global error handler for 419 CSRF token errors
+if (typeof window !== 'undefined') {
+    // Listen for unhandled Inertia errors
+    window.addEventListener('unhandledrejection', (event) => {
+        if (event.reason && typeof event.reason === 'object') {
+            // Check if it's a 419 error
+            if (event.reason.status === 419 || 
+                (event.reason.response && event.reason.response.status === 419)) {
+                console.warn('CSRF token expired, reloading page...');
+                window.location.reload();
+            }
+        }
+    });
+}

@@ -15,7 +15,8 @@ class WorkflowType extends Model
         'type_code',
         'type_name',
         'description',
-        'is_active'
+        'is_active',
+        'doc_number_prefix'
     ];
 
     protected $casts = [
@@ -45,6 +46,21 @@ class WorkflowType extends Model
     public static function getAllActive()
     {
         return static::active()->orderBy('type_name')->get();
+    }
+
+    /**
+     * Get doc_number_prefix by type_code
+     * 
+     * @param string $typeCode Workflow type code (e.g., 'CSTMR', 'OS', 'SO', 'RTV')
+     * @return string|null The doc_number_prefix or null if not found
+     */
+    public static function getDocNumberPrefix(string $typeCode): ?string
+    {
+        $workflowType = static::where('type_code', $typeCode)
+            ->where('is_active', 1)
+            ->first();
+        
+        return $workflowType->doc_number_prefix ?? null;
     }
 
     // Relationship to WorkflowTemplate

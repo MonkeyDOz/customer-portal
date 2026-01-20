@@ -14,9 +14,10 @@ class RolePermissionService
 {
     /**
      * Cache duration in seconds
+     * Reduced for faster updates when roles/permissions change
      */
-    const CACHE_DURATION = 3600; // 1 hour
-    const SHORT_CACHE_DURATION = 300; // 5 minutes
+    const CACHE_DURATION = 1800; // 30 minutes (reduced from 1 hour)
+    const SHORT_CACHE_DURATION = 60; // 1 minute (reduced from 5 minutes for immediate effect)
 
     /**
      * Get list of excluded categories that should never be shown
@@ -265,22 +266,145 @@ class RolePermissionService
 
     /**
      * Clear relevant caches when data changes
+     * Optimized to clear only affected caches immediately
      */
-    public function clearCaches($type = 'all')
+    public function clearCaches($type = 'all', $userIds = null, $roleIds = null)
     {
-        $patterns = [
-            'all' => ['roles_*', 'permissions_*', 'modules_*', 'module_categories_*', 'users_by_company_*', 'user_roles_permissions_*', 'role_with_users_*', 'permission_with_roles_*'],
-            'roles' => ['roles_*', 'user_roles_permissions_*', 'role_with_users_*'],
-            'permissions' => ['permissions_*', 'user_roles_permissions_*', 'permission_with_roles_*'],
-            'modules' => ['modules_*', 'permissions_*'],
-            'users' => ['users_by_company_*', 'user_roles_permissions_*']
-        ];
-        
-        $patternsToClear = $patterns[$type] ?? $patterns['all'];
-        
-        foreach ($patternsToClear as $pattern) {
-            Cache::forget($pattern);
+        // Clear specific cache keys since Laravel doesn't support wildcard deletion
+        if ($type === 'all' || $type === 'roles') {
+            // Clear all possible role cache key combinations used by getAllRoles()
+            // This is the most important cache to clear for the assignment modal
+            Cache::forget('roles_');
+            Cache::forget('roles_with_perms_');
+            Cache::forget('roles_with_users_');
+            Cache::forget('roles_with_perms_with_users_');
+            
+            // Clear role_with_users caches - only for affected roles if specified
+            if ($roleIds && is_array($roleIds)) {
+                foreach ($roleIds as $roleId) {
+                    Cache::forget("role_with_users_{$roleId}");
+                }
+            } else {
+                // Only clear all if no specific roles provided
+                Role::chunk(100, function ($roles) {
+                    foreach ($roles as $role) {
+                        Cache::forget("role_with_users_{$role->id}");
+                    }
+                });
+            }
+            
+            // Clear user_roles_permissions caches - only for affected users if specified
+            if ($userIds && is_array($userIds)) {
+                foreach ($userIds as $userId) {
+                    Cache::forget("user_roles_permissions_{$userId}");
+                    Cache::forget("user_permissions_{$userId}");
+                    Cache::forget("user_permissions_objects_{$userId}");
+                    Cache::forget("inertia_user_data_{$userId}");
+                }
+            } else {
+                // Only clear all if no specific users provided
+                SysUser::chunk(100, function ($users) {
+                    foreach ($users as $user) {
+                        Cache::forget("user_roles_permissions_{$user->id}");
+                        Cache::forget("user_permissions_{$user->id}");
+                        Cache::forget("user_permissions_objects_{$user->id}");
+                        Cache::forget("inertia_user_data_{$user->id}");
+                    }
+                });
+            }
         }
+        
+        if ($type === 'all' || $type === 'permissions') {
+            // Clear permission_with_roles caches
+            Permission::chunk(100, function ($permissions) {
+                foreach ($permissions as $permission) {
+                    Cache::forget("permission_with_roles_{$permission->id}");
+                }
+            });
+            
+            // Clear user caches - only for affected users if specified
+            if ($userIds && is_array($userIds)) {
+                foreach ($userIds as $userId) {
+                    Cache::forget("user_roles_permissions_{$userId}");
+                    Cache::forget("user_permissions_{$userId}");
+                    Cache::forget("user_permissions_objects_{$userId}");
+                    Cache::forget("inertia_user_data_{$userId}");
+                }
+            } else {
+                // Only clear all if no specific users provided
+                SysUser::chunk(100, function ($users) {
+                    foreach ($users as $user) {
+                        Cache::forget("user_roles_permissions_{$user->id}");
+                        Cache::forget("user_permissions_{$user->id}");
+                        Cache::forget("user_permissions_objects_{$user->id}");
+                        Cache::forget("inertia_user_data_{$user->id}");
+                    }
+                });
+            }
+        }
+        
+        if ($type === 'all' || $type === 'modules') {
+            // Module caches use MD5 hashes, so we'll rely on expiration
+            // But clear permission_with_roles caches since they depend on modules
+            Permission::chunk(100, function ($permissions) {
+                foreach ($permissions as $permission) {
+                    Cache::forget("permission_with_roles_{$permission->id}");
+                }
+            });
+        }
+        
+        if ($type === 'all' || $type === 'users') {
+            // Clear users_by_company cache for all companies
+            \App\Models\Company::chunk(100, function ($companies) {
+                foreach ($companies as $company) {
+                    Cache::forget("users_by_company_{$company->id}");
+                }
+            });
+            
+            // Clear user caches - only for affected users if specified
+            if ($userIds && is_array($userIds)) {
+                foreach ($userIds as $userId) {
+                    Cache::forget("user_roles_permissions_{$userId}");
+                    Cache::forget("user_permissions_{$userId}");
+                    Cache::forget("user_permissions_objects_{$userId}");
+                    Cache::forget("inertia_user_data_{$userId}");
+                }
+            } else {
+                // Only clear all if no specific users provided
+                SysUser::chunk(100, function ($users) {
+                    foreach ($users as $user) {
+                        Cache::forget("user_roles_permissions_{$user->id}");
+                        Cache::forget("user_permissions_{$user->id}");
+                        Cache::forget("user_permissions_objects_{$user->id}");
+                        Cache::forget("inertia_user_data_{$user->id}");
+                    }
+                });
+            }
+        }
+        
+        // Always clear menu cache when permissions/roles change
+        Cache::forget('menu_modules');
+    }
+    
+    /**
+     * Clear caches for specific users immediately
+     * This is called when roles are assigned/removed to ensure immediate effect
+     */
+    public function clearUserCaches($userIds)
+    {
+        if (!is_array($userIds)) {
+            $userIds = [$userIds];
+        }
+        
+        foreach ($userIds as $userId) {
+            Cache::forget("user_permissions_{$userId}");
+            Cache::forget("user_permissions_objects_{$userId}");
+            Cache::forget("user_roles_permissions_{$userId}");
+            Cache::forget("inertia_user_data_{$userId}");
+        }
+        
+        // Also clear menu cache
+        Cache::forget('menu_modules');
     }
 
     /**

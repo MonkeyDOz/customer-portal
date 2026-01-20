@@ -55,6 +55,7 @@ class SysUser extends Authenticatable
         'reset_token',
         'reset_token_expiry',
         'verification_token',
+        'is_agent',
     ];
 
     /**
@@ -81,6 +82,7 @@ class SysUser extends Authenticatable
         'user_groupid' => 'integer',
         'createdbyid' => 'integer',
         'companyid' => 'integer',
+        'is_agent' => 'boolean',
     ];
 
     /**
@@ -307,9 +309,9 @@ class SysUser extends Authenticatable
             })->exists();
         }
 
-        // Cache user permissions for this request
+        // Cache user permissions for this request (reduced TTL for faster updates)
         $cacheKey = "user_permissions_{$this->id}";
-        $userPermissions = \Cache::remember($cacheKey, 300, function() {
+        $userPermissions = \Cache::remember($cacheKey, 60, function() {
             return $this->roles()->with('permissions')->get()
                 ->pluck('permissions')
                 ->flatten()
@@ -340,7 +342,8 @@ class SysUser extends Authenticatable
     {
         $cacheKey = "user_permissions_objects_{$this->id}";
         
-        return \Cache::remember($cacheKey, 300, function() {
+        // Reduced TTL for faster updates when permissions change
+        return \Cache::remember($cacheKey, 60, function() {
             return $this->roles()->with('permissions')->get()
                 ->pluck('permissions')
                 ->flatten()
@@ -350,12 +353,16 @@ class SysUser extends Authenticatable
 
     /**
      * Clear user permission cache when roles change
+     * Optimized to clear all related caches immediately
      */
     public function clearPermissionCache()
     {
         \Cache::forget("user_permissions_{$this->id}");
         \Cache::forget("user_permissions_objects_{$this->id}");
-        // Also clear Inertia shared props cache
+        \Cache::forget("user_roles_permissions_{$this->id}");
+        // Also clear Inertia shared props cache so frontend gets updated data
         \Cache::forget("inertia_user_data_{$this->id}");
+        // Clear menu cache so menu updates immediately
+        \Cache::forget('menu_modules');
     }
 }

@@ -118,8 +118,8 @@ class SOANotificationService
             $mail->isSMTP();
             $mail->Host = 'smtp.gmail.com';
             $mail->SMTPAuth = true;
-            $mail->Username = 'tlcreameryinc@gmail.com';
-            $mail->Password = 'kdvg bueb seul rfnw';
+            $mail->Username = 'tcreameryinc@gmail.com';
+            $mail->Password = 'cmjt lyuf gzzp dthg';
             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
             $mail->Port = 587;
             $mail->CharSet = 'UTF-8';
@@ -128,8 +128,9 @@ class SOANotificationService
                 Log::debug("PHPMailer Debug", ['level' => $level, 'message' => $str]);
             };
 
-            $mail->setFrom('tlcreameryinc@gmail.com', 'The Laguna Creamery Inc. (No-Reply)');
-            $mail->addReplyTo('no-reply@tlcreameryinc.com', 'TLCI Accounts Receivable (Do Not Reply)');
+            $mail->setFrom('tcreameryinc@gmail.com', 'The Laguna Creamery Inc. (No-Reply)');
+            // Use the same email for reply-to to avoid delivery issues
+            $mail->addReplyTo('tcreameryinc@gmail.com', 'TLCI Accounts Receivable (Do Not Reply)');
             $mail->addAddress($recipientEmail, $soa->customer_name);
 
             // Embed logo as inline attachment
@@ -200,7 +201,6 @@ class SOANotificationService
                 $sendLog->update([
                     'status' => 'failed',
                     'error_message' => $e->getMessage(),
-                    'smtp_error' => $e->getSMTPError(),
                     'sent_at' => now(),
                     'metadata' => [
                         'error_code' => $e->getCode(),
@@ -214,8 +214,7 @@ class SOANotificationService
                 'customer_code' => $soa->customer_code,
                 'recipient_email' => $recipientEmail ?? 'unknown',
                 'error' => $e->getMessage(),
-                'error_info' => $e->getCode(),
-                'smtp_error' => $e->getSMTPError(),
+                'error_code' => $e->getCode(),
                 'log_id' => $sendLog?->id,
             ]);
 

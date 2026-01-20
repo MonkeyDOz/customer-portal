@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Auth\CustomerUserProvider;
+use App\Models\SysUser;
+use App\Observers\UserRoleObserver;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -35,5 +37,8 @@ class AppServiceProvider extends ServiceProvider
                 $config['model']
             );
         });
+        
+        // Register observer for automatic cache clearing when user roles change
+        SysUser::observe(UserRoleObserver::class);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\CustomerLoginRequest;
+use App\Models\CustomerPasswordHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,12 +30,51 @@ class CustomerLoginController extends Controller
      */
     public function store(CustomerLoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        try {
+            $request->authenticate();
 
-        $request->session()->regenerate();
+            $request->session()->regenerate();
 
-        // Redirect to customer dashboard or portal
-        return redirect()->intended(route('customer.dashboard', absolute: false));
+            $customer = Auth::guard('customer')->user();
+            
+            // Mark password as used in password history
+            if ($customer) {
+                $this->markPasswordAsUsed($customer, $request->input('password'));
+            }
+
+            // Redirect to customer dashboard or portal
+            return redirect()->intended(route('customer.dashboard', absolute: false));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // Re-throw validation exceptions (including CSRF)
+            throw $e;
+        } catch (\Exception $e) {
+            // Log other exceptions
+            \Log::error('Customer login error: ' . $e->getMessage());
+            throw $e;
+        }
+    }
+
+    /**
+     * Mark password as used in password history.
+     */
+    private function markPasswordAsUsed($customer, $plainPassword)
+    {
+        if (!$customer || !$plainPassword) {
+            return;
+        }
+
+        // Find password history entries for this customer that match the password
+        $passwordHistories = CustomerPasswordHistory::where('customer_account_id', $customer->id)
+            ->where('is_used', 0)
+            ->get();
+
+        foreach ($passwordHistories as $history) {
+            // Check if the plain password matches
+            if ($history->password === $plainPassword) {
+                $history->markAsUsed();
+                break; // Only mark the first matching unused password
+            }
+        }
     }
 
     /**

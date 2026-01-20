@@ -55,13 +55,62 @@ class MenuController extends Controller
         $dynamicMenuItems = [];
 
         foreach ($modules as $module) {
-            // Check if user has view permission for this module (supports slug/variants via hasPermission)
-            $viewPermission = $module->modulename . ' - View';
+            // Check if user has view permission for this module
+            // Support multiple permission formats:
+            // 1. "{ModuleName} - View" (e.g., "Customer - View")
+            // 2. "{moduleName}.view" (e.g., "customer.view")
+            // 3. "{moduleName}.view.all" (e.g., "customer.view.all")
+            $moduleNameLower = strtolower($module->modulename);
+            $moduleNameNormalized = preg_replace('/[^a-z0-9]+/i', '', $moduleNameLower);
             
-            $hasPermission = $user->hasPermission($viewPermission);
+            $permissionFormats = [
+                $module->modulename . ' - View',  // Standard format
+                $moduleNameLower . '.view',        // Dot format
+                $moduleNameLower . '.view.all',    // Dot format with .all
+                $moduleNameNormalized . '.view',  // Normalized dot format
+                $moduleNameNormalized . '.view.all', // Normalized dot format with .all
+            ];
+            
+            $hasPermission = false;
+            foreach ($permissionFormats as $format) {
+                if ($user->hasPermission($format)) {
+                    $hasPermission = true;
+                    break;
+                }
+            }
+            
+            // Also check if user has any permission that contains the module name and "view"
+            if (!$hasPermission) {
+                $userPermissions = $user->getPermissions()->pluck('permissionname')->toArray();
+                foreach ($userPermissions as $perm) {
+                    $permLower = strtolower($perm);
+                    // Normalize the permission name (remove spaces, special chars)
+                    $permNormalized = preg_replace('/[^a-z0-9]+/i', '', $permLower);
+                    
+                    // Check if permission contains module name (handles plural/singular)
+                    $moduleNameVariants = [
+                        $moduleNameLower,
+                        $moduleNameNormalized,
+                        rtrim($moduleNameLower, 's'), // Remove trailing 's' for plural
+                        rtrim($moduleNameNormalized, 's'),
+                        $moduleNameLower . 's', // Add 's' for singular
+                        $moduleNameNormalized . 's',
+                    ];
+                    
+                    foreach ($moduleNameVariants as $variant) {
+                        // Check if permission contains module name and "view"
+                        if ((strpos($permLower, $variant) !== false || strpos($permNormalized, preg_replace('/[^a-z0-9]+/i', '', $variant)) !== false) &&
+                            strpos($permLower, 'view') !== false) {
+                            $hasPermission = true;
+                            break 2; // Break both loops
+                        }
+                    }
+                }
+            }
+            
             $hasRole = $user->hasRole('Administrator');
             
-            \Log::info("Menu Controller - Module: {$module->modulename}, Permission: {$viewPermission}, Has Permission: " . ($hasPermission ? 'YES' : 'NO') . ", Has Role: " . ($hasRole ? 'YES' : 'NO'));
+            \Log::info("Menu Controller - Module: {$module->modulename}, Has Permission: " . ($hasPermission ? 'YES' : 'NO') . ", Has Role: " . ($hasRole ? 'YES' : 'NO'));
             
             if ($hasPermission || $hasRole) {
                 // Normalize path to absolute
@@ -86,7 +135,7 @@ class MenuController extends Controller
                     'name' => $module->modulename,
                     'href' => $path,
                     'icon' => $this->getModuleIcon($module->modulename),
-                    'permission' => $viewPermission,
+                    'permission' => $module->modulename . ' - View', // Standard permission format
                     'always_visible' => false,
                     'category' => $categoryName
                 ];

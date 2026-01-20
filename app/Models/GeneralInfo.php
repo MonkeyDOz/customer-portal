@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\SysUser;
 
 class GeneralInfo extends Model
 {
@@ -132,13 +133,22 @@ class GeneralInfo extends Model
         // Generate unique doc_id
         public static function generateDocId()
         {
-            do {
-            // Example: CSTMR:2025033110564062 (YYYYMMDDHHMMSS + 2 random digits)
-            $docId = 'CSTMR:' . now()->format('YmdHis') . str_pad(random_int(0, 99), 2, '0', STR_PAD_LEFT);
-        } while (self::where('doc_id', $docId)->exists());
+            // Get the numeric identifier from work_flow_type table for CSTMR
+            $prefix = \App\Models\WorkflowType::getDocNumberPrefix('CSTMR') ?? '0101';
+            
+            // Format: prefix + YY + MM + DD + HH + MM
+            // Example: 01012601120913 (prefix + 26 + 01 + 12 + 09 + 13)
+            $currentTime = now();
+            $docId = $prefix . $currentTime->format('ymdHi');
+            
+            // If duplicate exists, add 2 minutes and try again
+            while (self::where('doc_id', $docId)->exists()) {
+                $currentTime = $currentTime->addMinutes(2);
+                $docId = $prefix . $currentTime->format('ymdHi');
+            }
 
-        return $docId;
-    }
+            return $docId;
+        }
 
     // Relationships
     public function companyRelation()
@@ -171,9 +181,12 @@ class GeneralInfo extends Model
         return $this->belongsTo(SalesGroup::class, 'sales_group', 'sales_group_code');
     }
 
+    /**
+     * Get the sales agent user (from sys_usertb where is_agent = 1)
+     */
     public function salesAgentRelation()
     {
-        return $this->belongsTo(SalesAgent::class, 'sales_agent', 'agent_id');
+        return $this->belongsTo(SysUser::class, 'sales_agent', 'username');
     }
 
     public function priceGroupRelation()

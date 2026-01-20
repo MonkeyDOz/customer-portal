@@ -110,6 +110,7 @@ class GeneralInfoController extends Controller
 
                 $responseData = $generalInfo->toArray();
                 $responseData['customer_account_id'] = $accountResult['account']->id ?? null;
+                $responseData['customer_id'] = $accountResult['account']->customer_id ?? null;
                 $responseData['customer_account_temporary_password'] = $accountResult['temporary_password'] ?? null;
                 $responseData['customer_account_skipped_reason'] = $accountResult['skipped_reason'] ?? null;
 

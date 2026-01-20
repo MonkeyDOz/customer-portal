@@ -346,6 +346,7 @@ export default function NewCustomerForm({ onSubmit, type = 'customer', isPublic 
       if (result?.customer_account_id) {
         setAccountCreationResult({
           accountId: result.customer_account_id,
+          customerId: result.customer_id,
           username: result.email_address_pd || result.email_address_ad || 'N/A',
           temporaryPassword: result.customer_account_temporary_password,
           skippedReason: result.customer_account_skipped_reason,
@@ -4196,7 +4197,7 @@ export default function NewCustomerForm({ onSubmit, type = 'customer', isPublic 
                       </div>
                       <div className="flex justify-between">
                         <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Account ID:</span>
-                        <span className={`font-mono ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>{accountCreationResult.accountId}</span>
+                        <span className={`font-mono ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>{accountCreationResult.customerId || accountCreationResult.accountId}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Username/Email:</span>

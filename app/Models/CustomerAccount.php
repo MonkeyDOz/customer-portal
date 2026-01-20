@@ -15,6 +15,7 @@ class CustomerAccount extends Authenticatable
     public $timestamps = true;
 
     protected $fillable = [
+        'customer_id',
         'reference_number',
         'customer_name',
         'username',
@@ -33,6 +34,7 @@ class CustomerAccount extends Authenticatable
         'reset_token',
         'reset_token_expiry',
         'verification_token',
+        'otp_code',
     ];
 
     protected $hidden = [
@@ -126,6 +128,72 @@ class CustomerAccount extends Authenticatable
     public function generalInfo()
     {
         return $this->hasOne(\App\Models\GeneralInfo::class, 'doc_id', 'reference_number');
+    }
+
+    /**
+     * Relationship to Company
+     */
+    public function company()
+    {
+        return $this->belongsTo(\App\Models\Company::class, 'company_id', 'id');
+    }
+
+    /**
+     * Relationship to CustomerPasswordHistory
+     */
+    public function passwordHistories()
+    {
+        return $this->hasMany(\App\Models\CustomerPasswordHistory::class, 'customer_account_id');
+    }
+
+    /**
+     * Generate unique customer_id
+     * Format: YY + MM + DD + count (2 digits)
+     * Example: 26011200 (26 + 01 + 12 + 00)
+     * If duplicate, increment count by 1
+     */
+    public static function generateCustomerId(): string
+    {
+        $now = now();
+        $datePart = $now->format('ymd'); // YYMMDD
+        
+        // Find the highest count for today
+        $todayRecords = self::where('customer_id', 'like', $datePart . '%')
+            ->orderBy('customer_id', 'desc')
+            ->first();
+        
+        $count = 0;
+        if ($todayRecords && $todayRecords->customer_id) {
+            // Extract the count part (last 2 digits)
+            $existingDatePart = substr($todayRecords->customer_id, 0, 6);
+            if ($existingDatePart === $datePart) {
+                $existingCount = (int) substr($todayRecords->customer_id, -2);
+                $count = $existingCount + 1;
+            }
+        }
+        
+        // Ensure count doesn't exceed 99
+        if ($count > 99) {
+            // If we exceed 99, wait 1 minute and try again with count 0
+            $now = $now->addMinute();
+            $datePart = $now->format('ymd');
+            $count = 0;
+        }
+        
+        $customerId = $datePart . str_pad($count, 2, '0', STR_PAD_LEFT);
+        
+        // Double-check for duplicates and increment if needed
+        while (self::where('customer_id', $customerId)->exists()) {
+            $count++;
+            if ($count > 99) {
+                $now = $now->addMinute();
+                $datePart = $now->format('ymd');
+                $count = 0;
+            }
+            $customerId = $datePart . str_pad($count, 2, '0', STR_PAD_LEFT);
+        }
+        
+        return $customerId;
     }
 }
 
