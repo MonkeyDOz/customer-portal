@@ -189,9 +189,12 @@ class OrderSlipController extends Controller
 
             DB::commit();
 
-            return redirect()->route('order-slips.index')
-                ->with('success', 'Order slip created successfully!');
-                
+            return response()->json([
+                'success' => true,
+                'message' => 'Order slip created successfully!',
+                'orderSlip' => $this->transformOrderSlip($orderSlip->fresh(['items', 'creator', 'status']))
+            ]);
+
         } catch (\Exception $e) {
             DB::rollBack();
             
@@ -230,7 +233,7 @@ class OrderSlipController extends Controller
     /**
      * Update an existing order slip.
      */
-    public function update(Request $request, OrderSlip $orderSlip)
+    public function update(Request $request, OrderSlip $id)
     {
         $validated = $request->validate([
             'branch' => 'required|string|max:255',
@@ -256,6 +259,8 @@ class OrderSlipController extends Controller
             'signature' => 'nullable|string',
             'approvedDate' => 'nullable|date',
         ]);
+
+        $orderSlip = $id;
 
         try {
             DB::beginTransaction();
