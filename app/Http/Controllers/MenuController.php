@@ -216,6 +216,7 @@ class MenuController extends Controller
             'Dashboard' => 'LayoutDashboard',
             'Customers' => 'Users',
             'Disbursements' => 'Receipt',
+            'Payment Proof' => 'CreditCard',
             'User Management' => 'Users',
             'Settings' => 'Settings',
             'Reports' => 'FileText',

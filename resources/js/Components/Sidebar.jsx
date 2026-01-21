@@ -129,6 +129,7 @@ const Sidebar = memo(function Sidebar({ user }) {
       // Disbursement & Finance
       'disbursement': Receipt,
       'disbursements': Receipt,
+      'payment proof': CreditCard,
       'finance': DollarSign,
     
       // Reports & Analytics
