@@ -1,0 +1,145 @@
+================================================================================
+SAMPLE PAYMENT PROOF FILENAMES
+Based on Your FBL5H Upload Data
+================================================================================
+
+This file shows you EXACTLY how to name your payment proof files based on
+the FBL5H data you uploaded.
+
+================================================================================
+YOUR FBL5H DATA → PAYMENT PROOF FILENAME EXAMPLES
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ FBL5H DATA                    │ PAYMENT PROOF FILENAME OPTIONS              │
+├───────────────────────────────┼─────────────────────────────────────────────┤
+│ Document Number: 9892900292   │ ✅ SI-9892900292.pdf                        │
+│ Customer: METROLANE HOLDINGS  │ ✅ 9892900292.pdf                           │
+│ Amount: ₱68,486.96            │ ✅ Invoice-9892900292.pdf                   │
+│                               │ ✅ INV-9892900292.jpg                       │
+│                               │ ✅ Payment-SI-9892900292.png                │
+├───────────────────────────────┼─────────────────────────────────────────────┤
+│ Document Number: 3731211240   │ ✅ SI-3731211240.pdf                        │
+│ Customer: GRAND ENTERPRISE    │ ✅ 3731211240.pdf                           │
+│ Amount: ₱93,413.77            │ ✅ Invoice-3731211240.jpg                   │
+│                               │ ✅ INV-3731211240.png                       │
+├───────────────────────────────┼─────────────────────────────────────────────┤
+│ Document Number: 1032200231   │ ✅ SI-1032200231.pdf                        │
+│ Customer: EVERGREEN ENTERPRISE│ ✅ 1032200231.pdf                           │
+│ Amount: ₱23,661.39            │ ✅ Invoice-1032200231.jpg                   │
+│                               │ ✅ INV-1032200231.png                       │
+└───────────────────────────────┴─────────────────────────────────────────────┘
+
+================================================================================
+BATCH UPLOAD EXAMPLE
+================================================================================
+
+If you paid ALL 3 bills above, here's what your upload folder should look like:
+
+📁 Payment_Proofs_January_2024/
+   ├── 📄 SI-9892900292.pdf          (Payment for METROLANE HOLDINGS)
+   ├── 📄 SI-3731211240.jpg          (Payment for GRAND ENTERPRISE)
+   └── 📄 SI-1032200231.png          (Payment for EVERGREEN ENTERPRISE)
+
+Then upload all 3 files at once using the "Batch Upload" feature!
+
+================================================================================
+WHAT'S INSIDE EACH FILE?
+================================================================================
+
+Each file should contain PROOF that you paid the bill, such as:
+
+✅ Bank transfer receipt (PDF or image)
+✅ Check image (scanned or photo)
+✅ Payment confirmation screenshot
+✅ Any document showing payment was made
+
+The IMPORTANT part is the FILENAME - it must contain the Document Number!
+
+================================================================================
+FILENAME FORMAT RULES
+================================================================================
+
+✅ ACCEPTED FORMATS:
+   - SI-{DocumentNumber}.pdf
+   - {DocumentNumber}.pdf
+   - Invoice-{DocumentNumber}.pdf
+   - INV-{DocumentNumber}.pdf
+   - Payment-SI-{DocumentNumber}.pdf
+
+❌ NOT ACCEPTED:
+   - receipt.pdf (no Document Number!)
+   - payment_january.pdf (no Document Number!)
+   - metrolane_payment.pdf (no Document Number!)
+
+================================================================================
+REAL-WORLD EXAMPLE
+================================================================================
+
+SCENARIO: You paid Document Number 9892900292 for METROLANE HOLDINGS INC.
+
+STEP 1: You have a bank receipt (PDF file)
+        Original filename: "Bank_Transfer_Receipt_2024-01-20.pdf"
+
+STEP 2: Rename it to include the Document Number
+        New filename: "SI-9892900292.pdf"
+        (or "9892900292.pdf" - both work!)
+
+STEP 3: Upload the file
+        System reads: "SI-9892900292.pdf"
+        System extracts: "9892900292"
+        System finds: Bill for METROLANE HOLDINGS INC., ₱68,486.96
+        System marks: ✅ PAID
+
+================================================================================
+PARTIAL PAYMENT EXAMPLE
+================================================================================
+
+SCENARIO: You paid only PART of Document Number 1032200231
+          Full amount: ₱23,661.39
+          You paid: ₱10,000.00
+          Still owe: ₱13,661.39
+
+FILENAME: SI-1032200231.pdf (same as full payment!)
+
+The system will:
+- Match the file to the bill ✅
+- Record payment amount: ₱10,000.00
+- Calculate remaining: ₱13,661.39
+- Status: ⚠️ PARTIAL PAYMENT
+
+================================================================================
+MULTIPLE BILLS, ONE PAYMENT EXAMPLE
+================================================================================
+
+SCENARIO: You paid 2 bills with one bank transfer
+          - Bill 9892900292: ₱68,486.96
+          - Bill 3731211240: ₱93,413.77
+          Total paid: ₱161,900.73
+
+OPTION 1: Upload one file with one SI number
+          Filename: SI-9892900292.pdf
+          Then manually map it to the second bill
+
+OPTION 2: Upload the same file twice with different names
+          - SI-9892900292.pdf (same file, different name)
+          - SI-3731211240.pdf (same file, different name)
+          System will match both bills!
+
+================================================================================
+QUICK REFERENCE
+================================================================================
+
+From your FBL5H screenshot, use these Document Numbers in your filenames:
+
+Document Number    → Use in filename as:
+─────────────────────────────────────────────
+9892900292        → SI-9892900292.pdf
+3731211240        → SI-3731211240.pdf
+1032200231        → SI-1032200231.pdf
+
+(Replace .pdf with .jpg, .png, or any supported format)
+
+================================================================================
+END OF SAMPLE
+================================================================================

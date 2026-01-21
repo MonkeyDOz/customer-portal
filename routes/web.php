@@ -91,6 +91,7 @@ use App\Http\Controllers\DropdownController;
 use App\Http\Controllers\FinancialRequestController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\BillingInfoController;
+use App\Http\Controllers\PaymentProofController;
 use App\Http\Controllers\StatementOfAccountController;
 use App\Http\Controllers\CustomerDocumentController;
 use App\Http\Controllers\GeneralInfoController;
@@ -1013,6 +1014,74 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{id}/download', [BillingInfoController::class, 'download'])
             ->middleware('permission:billing-info.view')
             ->name('billing-info.download');
+    });
+
+    // ========================================================================
+    // PAYMENT PROOF MODULE ROUTES
+    // Purpose: Payment proof upload and management pages
+    // Usage: GET /payment-proof, POST /payment-proof/upload-batch, GET /payment-proof/{id}
+    // Permissions: payment-proof.view, payment-proof.create, payment-proof.edit
+    // ========================================================================
+    Route::prefix('payment-proof')->group(function () {
+        Route::get('/', [PaymentProofController::class, 'index'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.index');
+        Route::get('/reports', function () {
+            return \Inertia\Inertia::render('PaymentProof/Reports', [
+                'auth' => [
+                    'user' => auth()->user(),
+                ],
+            ]);
+        })
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.reports');
+        Route::post('/upload-batch', [PaymentProofController::class, 'uploadBatch'])
+            ->middleware('permission:payment-proof.create')
+            ->name('payment-proof.upload-batch');
+        // Specific routes must come before parameterized routes
+        Route::get('/overdue', [PaymentProofController::class, 'getOverdueInvoices'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.overdue');
+        Route::get('/delinquent', [PaymentProofController::class, 'getDelinquentInvoices'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.delinquent');
+        Route::get('/payment-frequency', [PaymentProofController::class, 'getPaymentFrequencyStats'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.payment-frequency');
+        Route::get('/payment-statuses', [PaymentProofController::class, 'getAllPaymentStatuses'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.payment-statuses');
+        Route::post('/recalculate-all', [PaymentProofController::class, 'recalculateAllPaymentStatuses'])
+            ->middleware('permission:payment-proof.edit')
+            ->name('payment-proof.recalculate-all');
+        Route::post('/si/{siNumber}/recalculate', [PaymentProofController::class, 'recalculatePaymentStatus'])
+            ->middleware('permission:payment-proof.edit')
+            ->name('payment-proof.recalculate-si');
+        Route::get('/customer/{customerCode}/summary', [PaymentProofController::class, 'getCustomerPaymentSummary'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.customer-summary');
+        Route::get('/file/{id}/download', [PaymentProofController::class, 'download'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.download');
+        Route::get('/file/{id}/view', [PaymentProofController::class, 'view'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.view');
+        Route::get('/file/{id}/potential-matches', [PaymentProofController::class, 'getPotentialMatches'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.potential-matches');
+        Route::post('/file/{id}/manual-map', [PaymentProofController::class, 'manualMap'])
+            ->middleware('permission:payment-proof.edit')
+            ->name('payment-proof.manual-map');
+        // Parameterized routes must come after all specific routes
+        Route::get('/{id}', [PaymentProofController::class, 'show'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.show');
+        Route::get('/{id}/status', [PaymentProofController::class, 'getStatus'])
+            ->middleware('permission:payment-proof.view')
+            ->name('payment-proof.status');
+        Route::post('/{id}/batch-rematch', [PaymentProofController::class, 'batchRematch'])
+            ->middleware('permission:payment-proof.edit')
+            ->name('payment-proof.batch-rematch');
     });
 
     // ========================================================================
