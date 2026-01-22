@@ -2,10 +2,10 @@ import { Link } from '@inertiajs/react'
 import { Separator } from "@/Components/ui/separator"
 import { Button } from "@/Components/ui/button"
 import PermissionGuard from '@/Components/PermissionGuard'
-import {
-  LayoutDashboard,
-  Users,
-  Settings,
+import { 
+  LayoutDashboard, 
+  Users, 
+  Settings, 
   LogOut,
   Building2,
   Sun,
@@ -55,7 +55,6 @@ import {
   Minus,
   Check,
   AlertCircle,
-  AlertTriangle,
   Info,
   Star,
   Heart,
@@ -131,12 +130,6 @@ const Sidebar = memo(function Sidebar({ user }) {
       'disbursement': Receipt,
       'disbursements': Receipt,
       'payment proof': CreditCard,
-      'payment proof dashboard': CreditCard,
-      'payment proof reports': FileText,
-      'overdue invoices': Clock,
-      'delinquent accounts': AlertTriangle,
-      'payment frequency': TrendingUp,
-      'payment status': BarChart,
       'finance': DollarSign,
     
       // Reports & Analytics
@@ -470,64 +463,29 @@ const Sidebar = memo(function Sidebar({ user }) {
                             {items.map((item, index) => {
                               const IconComponent = getIconByName(item.name)
                               return (
-                                <div key={`${category}-${index}`}>
-                                  <PermissionGuard
-                                    permissions={item.permission ? [item.permission] : []}
+                                <PermissionGuard 
+                                  key={`${category}-${index}`}
+                                  permissions={item.permission ? [item.permission] : []}
+                                >
+                                  <Link
+                                    href={item.href}
+                                    className={`w-full justify-start gap-3 h-10 text-left transition-all duration-200 rounded-lg flex items-center px-3 py-2 text-sm font-medium ${
+                                      theme === 'dark'
+                                        ? 'text-slate-200 hover:text-white hover:bg-slate-700/50 border border-transparent hover:border-slate-600'
+                                        : 'text-slate-600 hover:text-slate-800 hover:bg-slate-100 border border-transparent hover:border-slate-200'
+                                    }`}
+                                    onClick={() => setSidebarOpen(false)}
                                   >
-                                    <Link
-                                      href={item.href}
-                                      className={`w-full justify-start gap-3 h-10 text-left transition-all duration-200 rounded-lg flex items-center px-3 py-2 text-sm font-medium ${
-                                        theme === 'dark'
-                                          ? 'text-slate-200 hover:text-white hover:bg-slate-700/50 border border-transparent hover:border-slate-600'
-                                          : 'text-slate-600 hover:text-slate-800 hover:bg-slate-100 border border-transparent hover:border-slate-200'
-                                      }`}
-                                      onClick={() => setSidebarOpen(false)}
-                                    >
-                                      <IconComponent className={`h-4 w-4 transition-colors duration-200 ${
-                                        theme === 'dark' ? 'text-slate-300' : 'text-slate-500'
-                                      }`} />
-                                      <span className={`transition-colors duration-200 ${
-                                        theme === 'dark' ? 'text-slate-200' : 'text-slate-600'
-                                      }`}>
-                                        {item.name}
-                                      </span>
-                                    </Link>
-                                  </PermissionGuard>
-
-                                  {/* Sub-navigation items */}
-                                  {item.sub_items && item.sub_items.length > 0 && (
-                                    <div className="ml-4 mt-1 space-y-1">
-                                      {item.sub_items.map((subItem, subIndex) => {
-                                        const SubIconComponent = getIconByName(subItem.name) || getIcon(subItem.icon)
-                                        return (
-                                          <PermissionGuard
-                                            key={`${category}-${index}-sub-${subIndex}`}
-                                            permissions={subItem.permission ? [subItem.permission] : []}
-                                          >
-                                            <Link
-                                              href={subItem.href}
-                                              className={`w-full justify-start gap-3 h-9 text-left transition-all duration-200 rounded-lg flex items-center px-3 py-2 text-sm font-medium ${
-                                                theme === 'dark'
-                                                  ? 'text-slate-300 hover:text-white hover:bg-slate-700/30 border border-transparent hover:border-slate-600'
-                                                  : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100/70 border border-transparent hover:border-slate-200'
-                                              }`}
-                                              onClick={() => setSidebarOpen(false)}
-                                            >
-                                              <SubIconComponent className={`h-3.5 w-3.5 transition-colors duration-200 ${
-                                                theme === 'dark' ? 'text-slate-400' : 'text-slate-400'
-                                              }`} />
-                                              <span className={`transition-colors duration-200 ${
-                                                theme === 'dark' ? 'text-slate-300' : 'text-slate-500'
-                                              }`}>
-                                                {subItem.name}
-                                              </span>
-                                            </Link>
-                                          </PermissionGuard>
-                                        )
-                                      })}
-                                    </div>
-                                  )}
-                                </div>
+                                    <IconComponent className={`h-4 w-4 transition-colors duration-200 ${
+                                      theme === 'dark' ? 'text-slate-300' : 'text-slate-500'
+                                    }`} />
+                                    <span className={`transition-colors duration-200 ${
+                                      theme === 'dark' ? 'text-slate-200' : 'text-slate-600'
+                                    }`}>
+                                      {item.name}
+                                    </span>
+                                  </Link>
+                                </PermissionGuard>
                               )
                             })}
                           </div>

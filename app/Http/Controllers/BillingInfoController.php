@@ -126,20 +126,11 @@ class BillingInfoController extends Controller
     private function processBillingInfoFile($billingInfoUpload, $filePath)
     {
         $extension = pathinfo($filePath, PATHINFO_EXTENSION);
-
+        
         if ($extension === 'csv') {
             $data = $this->parseCsvFile($filePath);
         } else {
             $data = $this->parseExcelFile($filePath);
-        }
-
-        // Debug: Log first few rows to understand data structure
-        if (!empty($data)) {
-            \Log::info('FBL5H Upload Debug - First row data:', [
-                'billing_info_upload_id' => $billingInfoUpload->id,
-                'first_row' => $data[0] ?? null,
-                'total_rows' => count($data)
-            ]);
         }
 
         // Insert raw data with all FBL5H fields
@@ -147,42 +138,18 @@ class BillingInfoController extends Controller
         $insertedCount = 0;
         $skippedCount = 0;
         $duplicateCount = 0;
-        $validationErrors = [];
-
-        foreach ($data as $index => $row) {
+        
+        foreach ($data as $row) {
             // Validate required fields
             $documentNumber = trim($row['document_number'] ?? '');
             $reference = trim($row['reference'] ?? '');
             $customerCode = trim($row['customer_code'] ?? '');
             $documentType = trim($row['document_type'] ?? '');
             $postingDate = $row['posting_date'] ?? null;
-
-            // Debug: Log validation failures for first few rows
-            if ($index < 5) {
-                \Log::info('FBL5H Row Validation Debug:', [
-                    'row_index' => $index,
-                    'document_number' => $documentNumber,
-                    'reference' => $reference,
-                    'customer_code' => $customerCode,
-                    'document_type' => $documentType,
-                    'posting_date' => $postingDate,
-                    'raw_row' => $row
-                ]);
-            }
-
+            
             // Skip record if any required field is missing or empty
             if (empty($documentNumber) || empty($reference) || empty($customerCode) || empty($documentType) || empty($postingDate)) {
                 $skippedCount++;
-
-                // Collect validation errors for debugging
-                $missingFields = [];
-                if (empty($documentNumber)) $missingFields[] = 'document_number';
-                if (empty($reference)) $missingFields[] = 'reference';
-                if (empty($customerCode)) $missingFields[] = 'customer_code';
-                if (empty($documentType)) $missingFields[] = 'document_type';
-                if (empty($postingDate)) $missingFields[] = 'posting_date';
-
-                $validationErrors[] = "Row " . ($index + 1) . ": Missing " . implode(', ', $missingFields);
                 continue;
             }
             
@@ -231,20 +198,10 @@ class BillingInfoController extends Controller
             'upload_status' => 'completed',
             'records_count' => $insertedCount,
         ];
-
+        
         $messages = [];
         $warnings = [];
-
-        // Log detailed validation errors
-        if (!empty($validationErrors)) {
-            \Log::warning('FBL5H Upload Validation Errors:', [
-                'billing_info_upload_id' => $billingInfoUpload->id,
-                'total_rows' => count($data),
-                'skipped_count' => $skippedCount,
-                'validation_errors' => array_slice($validationErrors, 0, 10) // Log first 10 errors
-            ]);
-        }
-
+        
         if ($insertedCount > 0) {
             $messages[] = "Inserted {$insertedCount} records";
         }

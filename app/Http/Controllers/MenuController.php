@@ -137,52 +137,9 @@ class MenuController extends Controller
                     'icon' => $this->getModuleIcon($module->modulename),
                     'permission' => $module->modulename . ' - View', // Standard permission format
                     'always_visible' => false,
-                    'category' => $categoryName,
-                    'sub_items' => []
+                    'category' => $categoryName
                 ];
-
-                // Add sub-navigation items for Payment Proof module
-                if ($module->modulename === 'Payment Proof') {
-                    $menuItem['sub_items'] = [
-                        [
-                            'name' => 'Payment Proof Dashboard',
-                            'href' => '/payment-proof',
-                            'icon' => 'CreditCard',
-                            'permission' => 'payment-proof.view'
-                        ],
-                        [
-                            'name' => 'Payment Proof Reports',
-                            'href' => '/payment-proof/reports',
-                            'icon' => 'FileText',
-                            'permission' => 'payment-proof.view'
-                        ],
-                        [
-                            'name' => 'Overdue Invoices',
-                            'href' => '/payment-proof/overdue',
-                            'icon' => 'Clock',
-                            'permission' => 'payment-proof.view'
-                        ],
-                        [
-                            'name' => 'Delinquent Accounts',
-                            'href' => '/payment-proof/delinquent',
-                            'icon' => 'AlertTriangle',
-                            'permission' => 'payment-proof.view'
-                        ],
-                        [
-                            'name' => 'Payment Frequency',
-                            'href' => '/payment-proof/payment-frequency',
-                            'icon' => 'TrendingUp',
-                            'permission' => 'payment-proof.view'
-                        ],
-                        [
-                            'name' => 'Payment Status',
-                            'href' => '/payment-proof/payment-statuses',
-                            'icon' => 'BarChart',
-                            'permission' => 'payment-proof.view'
-                        ]
-                    ];
-                }
-
+                
                 $dynamicMenuItems[] = $menuItem;
                 \Log::info("Menu Controller - Added menu item: {$menuItem['name']} -> {$menuItem['href']} (Category: {$menuItem['category']})");
             }
