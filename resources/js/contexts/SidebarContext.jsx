@@ -57,9 +57,8 @@ export function SidebarProvider({ children }) {
     ...sidebarState,
     toggleSidebar,
     closeSidebar,
-    toggleCategory,
-    setExpandedCategories
-  }), [sidebarState, toggleSidebar, closeSidebar, toggleCategory, setExpandedCategories])
+    toggleCategory
+  }), [sidebarState, toggleSidebar, closeSidebar, toggleCategory])
 
   return (
     <SidebarContext.Provider value={value}>
