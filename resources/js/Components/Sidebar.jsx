@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react'
+import { Link, usePage } from '@inertiajs/react'
 import { Separator } from "@/Components/ui/separator"
 import { Button } from "@/Components/ui/button"
 import PermissionGuard from '@/Components/PermissionGuard'
@@ -93,8 +93,42 @@ import { useUserMenu } from '@/hooks/useUserMenu'
 
 const Sidebar = memo(function Sidebar({ user }) {
   const { theme, toggleTheme } = useTheme()
-  const { sidebarOpen, setSidebarOpen, expandedCategories, toggleCategory } = useSidebar()
+  const { sidebarOpen, setSidebarOpen, expandedCategories, toggleCategory, setExpandedCategories } = useSidebar()
   const { menuData, loading } = useUserMenu()
+  const { url } = usePage()
+
+  // Auto-expand category containing current page
+  useEffect(() => {
+    if (!loading && menuData.dynamic_items && Object.keys(menuData.dynamic_items).length > 0) {
+      // Find the category that contains the current page
+      let categoryToExpand = null
+
+      for (const [category, items] of Object.entries(menuData.dynamic_items)) {
+        for (const item of items) {
+          if (item.href) {
+            // Normalize URLs for comparison (remove trailing slashes)
+            const normalizedUrl = url.replace(/\/$/, '')
+            const normalizedHref = item.href.replace(/\/$/, '')
+
+            // Check if current URL matches the menu item URL
+            if (normalizedUrl === normalizedHref || normalizedUrl.startsWith(normalizedHref + '/')) {
+              categoryToExpand = category
+              break
+            }
+          }
+        }
+        if (categoryToExpand) break
+      }
+
+      // Auto-expand the category if found and not already expanded
+      if (categoryToExpand && !expandedCategories[categoryToExpand]) {
+        setExpandedCategories(prev => ({
+          ...prev,
+          [categoryToExpand]: true
+        }))
+      }
+    }
+  }, [loading, menuData.dynamic_items, url, expandedCategories, setExpandedCategories])
 
   // Static icon mapping based on menu item names (from frontend)
   const getIconByName = useCallback((itemName) => {
