@@ -27,6 +27,7 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
     const { theme } = useTheme();
     const [formState, setFormState] = useState({
         customer_code: filters.customer_code || '',
+        document_number: filters.document_number || '',
         date_from: filters.date_from || '',
         date_to: filters.date_to || '',
     });
@@ -47,12 +48,13 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
     useEffect(() => {
         setFormState({
             customer_code: filters.customer_code || '',
+            document_number: filters.document_number || '',
             date_from: filters.date_from || '',
             date_to: filters.date_to || '',
         });
         // Clear selections when filters change
         setSelectedSOAs([]);
-    }, [filters.customer_code, filters.date_from, filters.date_to]);
+    }, [filters.customer_code, filters.document_number, filters.date_from, filters.date_to]);
 
     // Reset visible count when savedSOAs changes
     useEffect(() => {
@@ -128,6 +130,7 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
     const handleReset = () => {
         setFormState({
             customer_code: '',
+            document_number: '',
             date_from: '',
             date_to: '',
         });
@@ -358,7 +361,7 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                 <h3 className="text-sm font-semibold text-slate-700">Filter Statements</h3>
                             </div>
                             <form onSubmit={handleGenerate} className="space-y-4">
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                                 <div className="relative" ref={customerDropdownRef}>
                                     <Label>Customer</Label>
                                     <button
@@ -488,6 +491,16 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                     )}
                                 </div>
                                 <div>
+                                    <Label htmlFor="document_number">Document Number</Label>
+                                    <Input
+                                        id="document_number"
+                                        type="text"
+                                        placeholder="Search document..."
+                                        value={formState.document_number}
+                                        onChange={(event) => updateField('document_number', event.target.value)}
+                                    />
+                                </div>
+                                <div>
                                     <Label htmlFor="date_from">Date From</Label>
                                     <Input
                                         id="date_from"
@@ -562,7 +575,7 @@ export default function StatementOfAccountIndex({ auth, customers = [], filters 
                                                 }}
                                             />
                                         </TableHead>
-                                        <TableHead>#</TableHead>
+                                        <TableHead>Customer Code</TableHead>
                                         <TableHead>Customer</TableHead>
                                         <TableHead>Date Range</TableHead>
                                         <TableHead>Records</TableHead>

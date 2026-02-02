@@ -19,6 +19,7 @@ class StatementOfAccountController extends Controller
     {
         $filters = [
             'customer_code' => $request->input('customer_code'),
+            'document_number' => $request->input('document_number'),
             'date_from' => $request->input('date_from'),
             'date_to' => $request->input('date_to'),
         ];
@@ -38,6 +39,13 @@ class StatementOfAccountController extends Controller
 
         if ($request->input('customer_code')) {
             $soasQuery->where('customer_code', $request->input('customer_code'));
+        }
+
+        if ($request->input('document_number')) {
+            $documentNumber = $request->input('document_number');
+            $soasQuery->whereHas('items', function ($query) use ($documentNumber) {
+                $query->where('document_number', 'like', "%{$documentNumber}%");
+            });
         }
 
         if ($request->input('date_from')) {

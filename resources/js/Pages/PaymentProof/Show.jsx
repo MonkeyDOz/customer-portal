@@ -97,7 +97,8 @@ export default function PaymentProofShow({ auth, upload, flash }) {
         const matchesSearch = !searchQuery || 
             proof.original_filename?.toLowerCase().includes(searchQuery.toLowerCase()) ||
             proof.sales_invoice_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            proof.extracted_si_number?.toLowerCase().includes(searchQuery.toLowerCase());
+            proof.extracted_si_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            proof.billing_info?.customer_code?.toLowerCase().includes(searchQuery.toLowerCase());
         
         const matchesStatus = statusFilter === 'all' || proof.mapping_status === statusFilter;
         
@@ -263,12 +264,12 @@ export default function PaymentProofShow({ auth, upload, flash }) {
                             <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center">
                                 <div className="relative flex-1 max-w-md">
                                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                    <Input
-                                        placeholder="Search by filename or SI number..."
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="pl-9"
-                                    />
+                                                    <Input
+                                                        placeholder="Search by filename, SI number, or customer code..."
+                                                        value={searchQuery}
+                                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                                        className="pl-9"
+                                                    />
                                     {searchQuery && (
                                         <Button
                                             variant="ghost"
@@ -299,6 +300,7 @@ export default function PaymentProofShow({ auth, upload, flash }) {
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>#</TableHead>
+                                            <TableHead>Customer Code</TableHead>
                                             <TableHead>Filename</TableHead>
                                             <TableHead>SI Number</TableHead>
                                             <TableHead>Extracted SI</TableHead>
@@ -314,6 +316,13 @@ export default function PaymentProofShow({ auth, upload, flash }) {
                                             filteredProofs.map((proof, index) => (
                                                 <TableRow key={proof.id}>
                                                     <TableCell>{index + 1}</TableCell>
+                                                    <TableCell>
+                                                        {proof.billing_info?.customer_code ? (
+                                                            <span className="font-mono text-xs font-medium text-blue-600">{proof.billing_info.customer_code}</span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground">-</span>
+                                                        )}
+                                                    </TableCell>
                                                     <TableCell>
                                                         <div className="font-medium max-w-xs truncate" title={proof.original_filename}>
                                                             {proof.original_filename}
@@ -380,7 +389,7 @@ export default function PaymentProofShow({ auth, upload, flash }) {
                                             ))
                                         ) : (
                                             <TableRow>
-                                                <TableCell colSpan={9} className="text-center py-8">
+                                                <TableCell colSpan={10} className="text-center py-8">
                                                     <div className="flex flex-col items-center gap-2">
                                                         <FileText className="h-12 w-12 text-slate-400" />
                                                         <p className="text-slate-600">No payment proof files found</p>
