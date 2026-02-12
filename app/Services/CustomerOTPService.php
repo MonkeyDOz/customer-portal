@@ -81,8 +81,8 @@ class CustomerOTPService
             $mail->isSMTP();
             $mail->Host = 'smtp.gmail.com';
             $mail->SMTPAuth = true;
-            $mail->Username = 'tcreameryinc@gmail.com';
-            $mail->Password = 'cmjt lyuf gzzp dthg';
+            $mail->Username = 'tlcreameryinc@gmail.com';
+            $mail->Password = 'rzwy pxlf pffl twzd';
             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
             $mail->Port = 587;
             $mail->CharSet = 'UTF-8';
@@ -95,9 +95,9 @@ class CustomerOTPService
             // Set proper encoding
             $mail->setLanguage('en');
             
-            $mail->setFrom('tcreameryinc@gmail.com', 'The Laguna Creamery Inc. (No-Reply)');
+            $mail->setFrom('tlcreameryinc@gmail.com', 'The Laguna Creamery Inc. (No-Reply)');
             // Use the same email for reply-to to avoid delivery issues
-            $mail->addReplyTo('tcreameryinc@gmail.com', 'TLCI Accounts Receivable (Do Not Reply)');
+            $mail->addReplyTo('tlcreameryinc@gmail.com', 'TLCI Accounts Receivable (Do Not Reply)');
             
             // Escape customer name for email address
             $customerEmailName = htmlspecialchars($customer->customer_name ?? 'Customer', ENT_QUOTES, 'UTF-8');
@@ -137,7 +137,7 @@ class CustomerOTPService
             $mail->addCustomHeader('Importance', 'High');
             $mail->addCustomHeader('X-Auto-Response-Suppress', 'OOF, DR, RN, NRN, AutoReply');
             $mail->addCustomHeader('Organization', 'The Laguna Creamery Inc.');
-            $mail->addCustomHeader('List-Unsubscribe', '<mailto:tcreameryinc@gmail.com>');
+            $mail->addCustomHeader('List-Unsubscribe', '<mailto:tlcreameryinc@gmail.com>');
             $mail->addCustomHeader('Precedence', 'bulk');
 
             $mail->send();
