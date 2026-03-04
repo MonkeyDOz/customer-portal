@@ -251,6 +251,8 @@ Route::middleware(['auth'])->prefix('api')->group(function () {
         ->name('customer-workflow.history');
         Route::post('/workflow/action', [WorkflowController::class, 'action'])
         ->name('workflow.action');
+        Route::get('/order-workflow/{docNum}', [WorkflowController::class, 'orderHistory'])
+        ->name('order-workflow.history');
 });
 
     // ========================================================================

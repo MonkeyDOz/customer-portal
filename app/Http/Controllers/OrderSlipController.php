@@ -8,6 +8,7 @@ use App\Models\Material;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Services\WorkflowService;
 use Inertia\Inertia;
 use Inertia\Response;
 use Carbon\Carbon;
@@ -184,6 +185,29 @@ class OrderSlipController extends Controller
                         ? (float) $article['salesOrderQty']
                         : null,
                     'sales_order_uom' => !empty($article['salesOrderUom']) ? $article['salesOrderUom'] : null,
+                ]);
+            }
+
+            // Initialize workflow for Order Slip (OS) so approval steps are created
+            try {
+                /** @var \App\Services\WorkflowService $workflow */
+                $workflow = app()->make(\App\Services\WorkflowService::class);
+
+                $user = auth()->user();
+                $createdBy = $user?->display_name
+                    ?? $user?->username
+                    ?? 'System';
+
+                $workflow->initializeWorkflow(
+                    'OS',
+                    (string) $docNum,
+                    null,
+                    null,
+                    $createdBy
+                );
+            } catch (\Throwable $e) {
+                \Log::error('Failed to initialize OS workflow: '.$e->getMessage(), [
+                    'doc_num' => $docNum,
                 ]);
             }
 

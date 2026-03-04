@@ -269,6 +269,121 @@ class WorkflowController extends Controller
     }
 
     /**
+     * Get transaction history for an Order Slip (OS) doc_number from work_flow_action_log
+     * Mirrors customerHistory but uses workflow type OS.
+     */
+    public function orderHistory(string $docNum)
+    {
+        try {
+            $typeRow = DB::table('work_flow_type')
+                ->where('type_code', 'OS')
+                ->where('is_active', 1)
+                ->first();
+
+            $actionLogQuery = DB::table('work_flow_action_log')
+                ->select('sequence', 'actor_id', 'action', 'new_status', 'remarks', 'created_at', 'event', 'prev_status')
+                ->where('doc_number', $docNum)
+                ->where(function ($q) use ($typeRow) {
+                    $q->where('doc_type', 'OS');
+                    if ($typeRow) {
+                        $q->orWhere('work_flow_type_id', $typeRow->id);
+                    }
+                })
+                ->orderBy('created_at', 'desc')
+                ->orderBy('sequence', 'desc')
+                ->orderBy('id', 'desc');
+
+            $actionLogs = $actionLogQuery->get();
+
+            $history = $actionLogs->map(function ($r) {
+                return [
+                    'sequence' => (int)($r->sequence ?? 0),
+                    'actor_id' => (string)($r->actor_id ?? ''),
+                    'actor_display_name' => (string)($r->actor_id ?? ''),
+                    'action' => (string)($r->action ?? ''),
+                    'new_status' => (string)($r->new_status ?? ''),
+                    'remarks' => (string)($r->remarks ?? ''),
+                    'created_at' => $r->created_at,
+                    'event' => (string)($r->event ?? ''),
+                    'prev_status' => (string)($r->prev_status ?? ''),
+                ];
+            });
+
+            $processQuery = DB::table('work_flow_process')
+                ->select('sequence', 'actor_id', 'action', 'status')
+                ->where('doc_number', $docNum);
+
+            $processQuery->where(function ($q) use ($typeRow) {
+                $q->where('doc_type', 'OS');
+                if ($typeRow) {
+                    $q->orWhere('work_flow_type_id', $typeRow->id);
+                }
+            });
+
+            $processRows = $processQuery
+                ->orderBy('sequence')
+                ->orderBy('id')
+                ->get();
+
+            $approverSteps = [];
+            $processStatus = [];
+            $activeSequence = null;
+
+            foreach ($processRows as $proc) {
+                $seq = (string)($proc->sequence ?? '');
+                $actorId = (string)($proc->actor_id ?? '');
+                $action = (string)($proc->action ?? '');
+                $status = (string)($proc->status ?? '');
+
+                if (!isset($approverSteps[$seq])) {
+                    $approverSteps[$seq] = [];
+                }
+
+                $isParallel = false;
+                $templateRow = DB::table('work_flow_template')
+                    ->where('work_flow_id', 'OS')
+                    ->where('sequence', $proc->sequence)
+                    ->where('actor_id', $actorId)
+                    ->where('action', $action)
+                    ->first();
+
+                if ($templateRow) {
+                    $isParallel = (bool)($templateRow->is_parallel ?? $templateRow->is_parellel ?? false);
+                }
+
+                $approverSteps[$seq][] = [
+                    'actor_id' => $actorId,
+                    'action' => $action,
+                    'is_parallel' => $isParallel,
+                ];
+
+                $statusKey = $seq . '|' . $actorId . '|' . $action;
+                $processStatus[$statusKey] = $status;
+
+                if ($activeSequence === null &&
+                    (stripos($status, 'Waiting for Approval') !== false ||
+                     stripos($status, 'Waiting') !== false)) {
+                    $activeSequence = (int)$seq;
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'transactionHistory' => $history,
+                'approverSteps' => $approverSteps,
+                'processStatus' => $processStatus,
+                'activeSequence' => $activeSequence,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Failed to fetch OS workflow history: '.$e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch transaction history.'
+            ], 500);
+        }
+    }
+
+    /**
      * Handle workflow action (Approve, Decline, Return to Requestor, Return to Approver, Cancel)
      */
     public function action(Request $request)

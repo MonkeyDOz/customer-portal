@@ -15,11 +15,14 @@ import {
   Printer,
   Download,
   FileText,
+  History,
+  Users,
 } from "lucide-react"
 import { useTheme } from '@/contexts/ThemeContext'
-import { useEffect, useRef, useState } from 'react'
-import { router } from '@inertiajs/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { router, usePage } from '@inertiajs/react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/Components/ui/dialog'
+import api from '@/lib/api'
 
 const csrfToken = typeof document !== 'undefined'
   ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
@@ -124,12 +127,24 @@ const getStatusStyling = (status) => {
 
 export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
   const { theme } = useTheme()
+  const { props } = usePage()
+  const currentUser = props.auth?.user
   const [showApproveConfirm, setShowApproveConfirm] = useState(false)
   const [showRejectConfirm, setShowRejectConfirm] = useState(false)
+  const [showReturnRequestorConfirm, setShowReturnRequestorConfirm] = useState(false)
+  const [showReturnApproverConfirm, setShowReturnApproverConfirm] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [signatureData, setSignatureData] = useState(null)
   const [signatureError, setSignatureError] = useState(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
+  const [remarks, setRemarks] = useState('')
+  const [pendingAction, setPendingAction] = useState(null)
+  const [transactionHistory, setTransactionHistory] = useState([])
+  const [approverSteps, setApproverSteps] = useState({})
+  const [processStatus, setProcessStatus] = useState({})
+  const [activeSequence, setActiveSequence] = useState(null)
+  const [workflowError, setWorkflowError] = useState(null)
+  const [workflowLoading, setWorkflowLoading] = useState(false)
   const canvasRef = useRef(null)
   const drawingRef = useRef(false)
 
@@ -204,6 +219,114 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
     return !pixelBuffer.some(color => color !== 0)
   }
 
+  // Load workflow data (transaction history + approver steps) for this order slip
+  useEffect(() => {
+    const loadWorkflowData = async () => {
+      const docNum = orderSlip?.doc_num || orderSlip?.seriesNumber
+      if (!docNum) return
+
+      setWorkflowLoading(true)
+      setWorkflowError(null)
+
+      try {
+        const { data } = await api.get(`/api/order-workflow/${encodeURIComponent(docNum)}`)
+
+        if (!data?.success) {
+          setTransactionHistory([])
+          setApproverSteps({})
+          setProcessStatus({})
+          setActiveSequence(null)
+          setWorkflowError(data?.message || 'Workflow data not available for this order slip.')
+          return
+        }
+
+        setTransactionHistory(Array.isArray(data.transactionHistory) ? data.transactionHistory : [])
+        setApproverSteps(data.approverSteps || {})
+        setProcessStatus(data.processStatus || {})
+        setActiveSequence(data.activeSequence ?? null)
+      } catch (e) {
+        console.error('Failed to load order workflow data', e)
+        setTransactionHistory([])
+        setApproverSteps({})
+        setProcessStatus({})
+        setActiveSequence(null)
+        setWorkflowError('Unable to load workflow information. Please contact system administrator.')
+      } finally {
+        setWorkflowLoading(false)
+      }
+    }
+
+    loadWorkflowData()
+  }, [orderSlip?.doc_num, orderSlip?.seriesNumber])
+
+  // Check if current user is the active approver for the active sequence
+  const isCurrentUserActiveApprover = useCallback(() => {
+    if (!activeSequence || !currentUser || !approverSteps[activeSequence]) return false
+
+    const currentUsername = String(currentUser.username || '').trim()
+    if (!currentUsername) return false
+
+    const activeApprovers = approverSteps[activeSequence]
+    return activeApprovers.some(approver => {
+      const actorId = String(approver.actor_id || '').trim()
+      return actorId && currentUsername.toLowerCase() === actorId.toLowerCase()
+    })
+  }, [activeSequence, currentUser, approverSteps])
+
+  // Get current approver info object for workflow payload
+  const getCurrentApproverInfo = useCallback(() => {
+    if (!activeSequence || !approverSteps[activeSequence] || !currentUser) return null
+
+    const currentUsername = String(currentUser.username || '').trim()
+    if (!currentUsername) return null
+
+    const activeApprovers = approverSteps[activeSequence]
+    for (const approver of activeApprovers) {
+      const actorId = String(approver.actor_id || '').trim()
+      if (actorId && currentUsername.toLowerCase() === actorId.toLowerCase()) {
+        return approver
+      }
+    }
+    return null
+  }, [activeSequence, currentUser, approverSteps])
+
+  // Common helper to post a workflow decision (APPROVE, DECLINE, RETURN_*)
+  const postWorkflowDecision = useCallback(
+    async (decision) => {
+      const docNum = orderSlip?.doc_num || orderSlip?.seriesNumber
+      if (!docNum || !activeSequence) return
+
+      const approverInfo = getCurrentApproverInfo()
+      if (!approverInfo) {
+        alert('You are not authorized to perform this action.')
+        return
+      }
+
+      const payload = {
+        doc_type: 'OS',
+        doc_number: docNum,
+        sequence: activeSequence,
+        actor_id: approverInfo.actor_id,
+        action: approverInfo.action,
+        decision,
+        remarks: remarks || null,
+      }
+
+      try {
+        const { data } = await api.post('/api/workflow/action', payload)
+        if (!data?.success) {
+          throw new Error(data?.message || 'Workflow action failed.')
+        }
+        // Reload to reflect updated status/history
+        window.location.reload()
+      } catch (e) {
+        console.error('Order workflow decision failed', e)
+        alert(e?.message || 'Failed to process workflow action. Please try again.')
+      }
+    },
+    [orderSlip?.doc_num, orderSlip?.seriesNumber, activeSequence, getCurrentApproverInfo, remarks]
+  )
+
   if (!orderSlip) {
     return (
       <Layout auth={auth}>
@@ -271,7 +394,7 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
   const signatureImage = signatureUrl || derivedSignaturePaths[0] || null
   const approvedDateDisplay = approvedDate ? formatDateSafe(approvedDate) : '—'
 
-  // Build the minimal payload required by the API (branch, vendorCode, articles, etc.)
+  // Build the minimal payload required by the Order Slip API (branch, vendorCode, articles, etc.)
   const buildPayload = (statusId) => {
     const sourceArticles = Array.isArray(orderSlip.items)
       ? orderSlip.items
@@ -309,7 +432,6 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
     }
     
     try {
-      // status_id: 3 -> APPROVED
       const payload = buildPayload(3)
       if (!payload.branch || !payload.vendorCode || !payload.articles?.length) {
         alert('Missing required data (branch, vendor code, or articles).')
@@ -317,7 +439,9 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
       }
 
       setIsProcessing(true)
-      setSignatureError(null) // Clear any previous errors
+      setSignatureError(null)
+
+      // First update the order slip document (status, signature, etc.)
       const response = await fetch(`/api/order-slips/${orderSlip.id}`, {
         method: 'PUT',
         headers: {
@@ -326,7 +450,7 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
           'X-Requested-With': 'XMLHttpRequest',
         },
         credentials: 'same-origin',
-        body: JSON.stringify(payload), // APPROVED status with required fields
+        body: JSON.stringify(payload),
       })
 
       if (!response.ok) {
@@ -334,12 +458,8 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
         throw new Error(errorText || 'Failed to approve order slip.')
       }
 
-      // Show success message before reloading
-      setShowSuccessMessage(true)
-      setShowApproveConfirm(false)
-      setTimeout(() => {
-        window.location.reload()
-      }, 1500) // Reload after showing success message
+      // Then record the workflow decision
+      await postWorkflowDecision('APPROVE')
     } catch (error) {
       console.error('Order slip approval failed:', error)
       setSignatureError(error?.message || 'Failed to approve order slip. Please try again.')
@@ -349,9 +469,14 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
 
   const handleReject = async () => {
     if (isProcessing || !orderSlip?.id) return
+
+    // Remarks are required for decline/return in the workflow layer (UI guard)
+    if (!remarks.trim()) {
+      alert('Remarks are required to reject this order slip.')
+      return
+    }
     
     try {
-      // status_id: 4 -> REJECTED
       const payload = buildPayload(4)
       if (!payload.branch || !payload.vendorCode || !payload.articles?.length) {
         alert('Missing required data (branch, vendor code, or articles).')
@@ -359,6 +484,8 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
       }
 
       setIsProcessing(true)
+
+      // Keep document status in sync with workflow
       const response = await fetch(`/api/order-slips/${orderSlip.id}`, {
         method: 'PUT',
         headers: {
@@ -367,7 +494,7 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
           'X-Requested-With': 'XMLHttpRequest',
         },
         credentials: 'same-origin',
-        body: JSON.stringify(payload), // REJECTED status with required fields
+        body: JSON.stringify(payload),
       })
 
       if (!response.ok) {
@@ -375,13 +502,46 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
         throw new Error(errorText || 'Failed to reject order slip.')
       }
 
-      window.location.reload()
+      await postWorkflowDecision('DECLINE')
     } catch (error) {
       console.error('Order slip rejection failed:', error)
       alert(error?.message || 'Failed to reject order slip. Please try again.')
     } finally {
       setIsProcessing(false)
       setShowRejectConfirm(false)
+      setRemarks('')
+    }
+  }
+
+  const handleReturnRequestor = async () => {
+    if (isProcessing) return
+    if (!remarks.trim()) {
+      alert('Remarks are required to return to requestor.')
+      return
+    }
+    setIsProcessing(true)
+    try {
+      await postWorkflowDecision('RETURN_REQUESTOR')
+    } finally {
+      setIsProcessing(false)
+      setShowReturnRequestorConfirm(false)
+      setRemarks('')
+    }
+  }
+
+  const handleReturnApprover = async () => {
+    if (isProcessing) return
+    if (!remarks.trim()) {
+      alert('Remarks are required to return to previous approver.')
+      return
+    }
+    setIsProcessing(true)
+    try {
+      await postWorkflowDecision('RETURN_APPROVER')
+    } finally {
+      setIsProcessing(false)
+      setShowReturnApproverConfirm(false)
+      setRemarks('')
     }
   }
 
@@ -414,6 +574,17 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
                 <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">
                   Order Slip Approval 
                 </h1>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium px-2 py-1 rounded bg-white/10">
+                    Doc No: {orderSlip.seriesNumber || orderSlip.doc_num || '—'}
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${statusStyling.bg} ${statusStyling.text} border ${statusStyling.border}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full mr-2 ${statusStyling.dot}`} />
+                    {statusDisplay || 'Pending'}
+                  </span>
+                </div>
               </div>
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -682,13 +853,13 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
           </div>
         )}
 
-        {/* Action Buttons Section */}
-        {canAct && (
+        {/* Action Buttons Section (gated by workflow + active approver) */}
+        {canAct && !workflowLoading && !workflowError && isCurrentUserActiveApprover() && activeSequence && (
           <div className={`rounded-lg transition-colors duration-200 ${
             theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
           }`}>
             <div className="p-4 sm:p-6">
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 flex-wrap">
                 <Button
                   onClick={() => setShowApproveConfirm(true)}
                   className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 hover:border-emerald-700 w-full sm:w-auto"
@@ -698,17 +869,285 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
                   Approve
                 </Button>
                 <Button
+                  onClick={() => setShowReturnRequestorConfirm(true)}
+                  className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-yellow-600 hover:bg-yellow-700 text-white border-yellow-600 hover:border-yellow-700 w-full sm:w-auto"
+                  disabled={isProcessing}
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                  Return to Requestor
+                </Button>
+                {activeSequence > 1 && (
+                  <Button
+                    onClick={() => setShowReturnApproverConfirm(true)}
+                    className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-orange-600 hover:bg-orange-700 text-white border-orange-600 hover:border-orange-700 w-full sm:w-auto"
+                    disabled={isProcessing}
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                    Return to Approver
+                  </Button>
+                )}
+                <Button
                   onClick={() => setShowRejectConfirm(true)}
                   className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium rounded-lg border transition-colors duration-200 bg-red-600 hover:bg-red-700 text-white border-red-600 hover:border-red-700 w-full sm:w-auto"
                   disabled={isProcessing}
                 >
                   <X className="h-5 w-5" />
-                  Reject
+                  Decline
                 </Button>
               </div>
             </div>
           </div>
         )}
+
+        {/* Workflow unavailable state */}
+        {canAct && (workflowLoading || workflowError) && (
+          <div className={`rounded-lg transition-colors duration-200 p-4 sm:p-6 ${
+            theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+          }`}>
+            <p className={`text-sm ${
+              theme === 'dark' ? 'text-slate-300' : 'text-slate-700'
+            }`}>
+              {workflowLoading
+                ? 'Loading workflow information...'
+                : workflowError || 'Workflow template or steps are missing. Approval actions are temporarily disabled.'}
+            </p>
+          </div>
+        )}
+
+        {/* Transaction History Section */}
+        <div className={`mt-6 rounded-lg transition-colors duration-200 ${
+          theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+        }`}>
+          <div className={`p-4 sm:p-6 border-b ${
+            theme === 'dark' ? 'border-slate-700' : 'border-slate-200'
+          }`}>
+            <div className="flex items-center justify-between">
+              <h3 className={`text-lg font-semibold flex items-center gap-2 ${
+                theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+              }`}>
+                <History className="h-5 w-5" />
+                Transaction History
+              </h3>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-6">
+            {transactionHistory.length === 0 ? (
+              <div className={`p-4 rounded-lg ${
+                theme === 'dark' 
+                  ? 'bg-blue-900/20 border border-blue-800 text-blue-300' 
+                  : 'bg-blue-50 border border-blue-200 text-blue-800'
+              }`}>
+                No transaction history recorded.
+              </div>
+            ) : (
+              <div className="overflow-x-auto" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                <table className={`w-full border-collapse ${
+                  theme === 'dark' ? 'text-slate-200' : 'text-slate-900'
+                }`}>
+                  <thead>
+                    <tr className={`${theme === 'dark' ? 'bg-slate-700' : 'bg-slate-600'} text-white`}>
+                      <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Step</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Actor</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Status</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Date &amp; Time</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold border border-slate-500">Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transactionHistory.map((txn, idx) => {
+                      const sequence = parseInt(txn.sequence || 0)
+                      const status = String(txn.new_status || '').trim()
+                      const actor = txn.actor_display_name || txn.actor_id || 'Unknown'
+                      const remarksValue = String(txn.remarks || '').trim()
+                      const createdAt = txn.created_at || ''
+
+                      let statusClass = theme === 'dark' 
+                        ? 'bg-slate-700 text-slate-300' 
+                        : 'bg-gray-100 text-gray-800'
+                      const statusUpper = status.toUpperCase()
+                      if (statusUpper.includes('APPROVED') || statusUpper === 'DONE') {
+                        statusClass = theme === 'dark'
+                          ? 'bg-green-900/30 text-green-300 border border-green-700'
+                          : 'bg-green-100 text-green-800'
+                      } else if (statusUpper.includes('SUBMITTED') || statusUpper.includes('SUBMIT')) {
+                        statusClass = theme === 'dark'
+                          ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                          : 'bg-blue-100 text-blue-800'
+                      } else if (statusUpper.includes('DECLINED') || statusUpper.includes('REJECTED')) {
+                        statusClass = theme === 'dark'
+                          ? 'bg-red-900/30 text-red-300 border border-red-700'
+                          : 'bg-red-100 text-red-800'
+                      } else if (statusUpper.includes('RETURN')) {
+                        statusClass = theme === 'dark'
+                          ? 'bg-yellow-900/30 text-yellow-300 border border-yellow-700'
+                          : 'bg-yellow-100 text-yellow-800'
+                      } else if (statusUpper.includes('WAITING')) {
+                        statusClass = theme === 'dark'
+                          ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                          : 'bg-blue-100 text-blue-800'
+                      }
+
+                      let remarksDisplay = remarksValue || 'No remarks'
+                      let dateDisplay = 'N/A'
+                      if (createdAt) {
+                        try {
+                          const date = new Date(createdAt)
+                          if (!isNaN(date.getTime())) {
+                            dateDisplay = date.toLocaleString('en-US', {
+                              month: '2-digit',
+                              day: '2-digit',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                            })
+                          }
+                        } catch {
+                          dateDisplay = createdAt
+                        }
+                      }
+
+                      return (
+                        <tr
+                          key={idx}
+                          className={`${
+                            theme === 'dark'
+                              ? 'border-b border-slate-700 hover:bg-slate-700/50'
+                              : 'border-b border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <td className={`px-4 py-3 border ${
+                            theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                          }`}>
+                            <strong>{sequence || '—'}</strong>
+                          </td>
+                          <td className={`px-4 py-3 border ${
+                            theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                          }`}>
+                            <strong>{actor}</strong>
+                          </td>
+                          <td className={`px-4 py-3 border ${
+                            theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                          }`}>
+                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${statusClass}`}>
+                              {status || '—'}
+                            </span>
+                          </td>
+                          <td className={`px-4 py-3 border ${
+                            theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                          }`}>
+                            {dateDisplay}
+                          </td>
+                          <td className={`px-4 py-3 border ${
+                            theme === 'dark' ? 'border-slate-600' : 'border-slate-300'
+                          }`}>
+                            {remarksDisplay}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Approvers (Workflow) Section */}
+        <div className={`mt-6 rounded-lg transition-colors duration-200 ${
+          theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white border border-slate-200 shadow-sm'
+        }`}>
+          <div className={`p-4 sm:p-6 border-b ${
+            theme === 'dark' ? 'border-slate-700' : 'border-slate-200'
+          }`}>
+            <div className="flex items-center justify-between">
+              <h3 className={`text-lg font-semibold flex items-center gap-2 ${
+                theme === 'dark' ? 'text-slate-200' : 'text-slate-800'
+              }`}>
+                <Users className="h-5 w-5" />
+                Approvers
+              </h3>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-6">
+            {Object.keys(approverSteps).length === 0 ? (
+              <div className={`p-4 rounded-lg ${
+                theme === 'dark' 
+                  ? 'bg-blue-900/20 border border-blue-800 text-blue-300' 
+                  : 'bg-blue-50 border border-blue-200 text-blue-800'
+              }`}>
+                No approvers assigned.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                {Object.keys(approverSteps)
+                  .sort((a, b) => parseInt(a) - parseInt(b))
+                  .map((seq) => {
+                    const actors = approverSteps[seq]
+                    return (
+                      <div key={seq} className="text-center">
+                        {actors.map((a, idx) => {
+                          const key = `${seq}|${String(a.actor_id).trim()}|${String(a.action).trim()}`
+                          const status = processStatus[key] || ''
+                          const actorLabel = String(a.actor_id || a.action || '').trim() || 'Approver'
+                          const isActiveSeq = parseInt(seq) === activeSequence
+
+                          let badgeClass = theme === 'dark'
+                            ? 'bg-slate-700 text-slate-300'
+                            : 'bg-gray-100 text-gray-800'
+                          const statusUpper = String(status || '').toUpperCase()
+                          if (statusUpper.includes('APPROVED')) {
+                            badgeClass = theme === 'dark'
+                              ? 'bg-green-900/30 text-green-300 border border-green-700'
+                              : 'bg-green-100 text-green-800'
+                          } else if (statusUpper.includes('DECLINED') || statusUpper.includes('REJECTED')) {
+                            badgeClass = theme === 'dark'
+                              ? 'bg-red-900/30 text-red-300 border border-red-700'
+                              : 'bg-red-100 text-red-800'
+                          } else if (statusUpper.includes('RETURN')) {
+                            badgeClass = theme === 'dark'
+                              ? 'bg-yellow-900/30 text-yellow-300 border border-yellow-700'
+                              : 'bg-yellow-100 text-yellow-800'
+                          } else if (statusUpper.includes('WAITING')) {
+                            badgeClass = theme === 'dark'
+                              ? 'bg-blue-900/30 text-blue-300 border border-blue-700'
+                              : 'bg-blue-100 text-blue-800'
+                          }
+
+                          return (
+                            <div key={idx} className="mb-3">
+                              <div className={`text-xs h-4 overflow-hidden text-ellipsis whitespace-nowrap ${
+                                theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                              }`}>
+                                {actorLabel}
+                              </div>
+                              <div className={`border-b w-3/4 mx-auto my-1.5 ${
+                                isActiveSeq
+                                  ? (theme === 'dark' ? 'border-emerald-500' : 'border-emerald-500')
+                                  : (theme === 'dark' ? 'border-slate-600' : 'border-slate-300')
+                              }`} />
+                              <div className={`text-xs ${
+                                theme === 'dark' ? 'text-slate-400' : 'text-slate-600'
+                              }`}>
+                                {String(a.action || '').replace(/_/g, ' ')}
+                              </div>
+                              <div className="mt-1.5">
+                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${badgeClass}`}>
+                                  {status || (isActiveSeq ? 'Waiting for Approval' : 'Pending')}
+                                </span>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Approval Signature & Date (placed after article details) */}
         {(isApprovedById || statusDisplay?.toUpperCase() === 'APPROVED') && (
@@ -771,7 +1210,9 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
       <Dialog open={showApproveConfirm} onOpenChange={(open) => {
         setShowApproveConfirm(open)
         if (open) {
-          setSignatureError(null) // Clear error when dialog opens
+          setSignatureError(null)
+        } else {
+          setRemarks('')
         }
       }}>
         <DialogContent className="sm:max-w-md">
@@ -824,11 +1265,31 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
               </Button>
             </div>
           </div>
+          <div className="mt-4">
+            <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+              Remarks (Optional)
+            </label>
+            <textarea
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                theme === 'dark' 
+                  ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                  : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+              }`}
+              rows={3}
+              placeholder="Enter remarks..."
+              maxLength={500}
+            />
+          </div>
         </div>
           <DialogFooter className="flex-col sm:flex-row gap-2">
             <Button
               variant="outline"
-              onClick={() => setShowApproveConfirm(false)}
+              onClick={() => {
+                setShowApproveConfirm(false)
+                setRemarks('')
+              }}
               className="w-full sm:w-auto"
               disabled={isProcessing}
             >
@@ -847,7 +1308,13 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
       </Dialog>
 
       {/* Reject confirmation */}
-      <Dialog open={showRejectConfirm} onOpenChange={setShowRejectConfirm}>
+      <Dialog
+        open={showRejectConfirm}
+        onOpenChange={(open) => {
+          setShowRejectConfirm(open)
+          if (!open) setRemarks('')
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Confirm Rejection</DialogTitle>
@@ -855,10 +1322,31 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
               Are you sure you want to reject this order slip?
             </DialogDescription>
           </DialogHeader>
+          <div className="mt-4">
+            <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+              Remarks (Required)
+            </label>
+            <textarea
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                theme === 'dark' 
+                  ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                  : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+              }`}
+              rows={3}
+              placeholder="Please provide reason for declining this order slip..."
+              maxLength={500}
+              required
+            />
+          </div>
           <DialogFooter className="flex-col sm:flex-row gap-2">
             <Button
               variant="outline"
-              onClick={() => setShowRejectConfirm(false)}
+              onClick={() => {
+                setShowRejectConfirm(false)
+                setRemarks('')
+              }}
               className="w-full sm:w-auto"
               disabled={isProcessing}
             >
@@ -867,10 +1355,124 @@ export default function ViewOrderSlipDetailsApprover({ auth, orderSlip }) {
             <Button
               onClick={handleReject}
               className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white"
-              disabled={isProcessing}
+              disabled={isProcessing || !remarks.trim()}
             >
               <X className="h-4 w-4 mr-2" />
               {isProcessing ? 'Processing...' : 'Confirm'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Return to Requestor confirmation */}
+      <Dialog
+        open={showReturnRequestorConfirm}
+        onOpenChange={(open) => {
+          setShowReturnRequestorConfirm(open)
+          if (!open) setRemarks('')
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Return to Requestor</DialogTitle>
+            <DialogDescription>
+              This will return the order slip to the original requestor for revisions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+              Remarks (Required)
+            </label>
+            <textarea
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                theme === 'dark' 
+                  ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                  : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+              }`}
+              rows={3}
+              placeholder="Please provide reason for returning to requestor..."
+              maxLength={500}
+              required
+            />
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2 mt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowReturnRequestorConfirm(false)
+                setRemarks('')
+              }}
+              className="w-full sm:w-auto"
+              disabled={isProcessing}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleReturnRequestor}
+              disabled={isProcessing || !remarks.trim()}
+              className="w-full sm:w-auto bg-yellow-600 hover:bg-yellow-700 text-white disabled:opacity-50"
+            >
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Return to Requestor
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Return to Approver confirmation */}
+      <Dialog
+        open={showReturnApproverConfirm}
+        onOpenChange={(open) => {
+          setShowReturnApproverConfirm(open)
+          if (!open) setRemarks('')
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Return to Previous Approver</DialogTitle>
+            <DialogDescription>
+              This will return the order slip to the previous approver in the workflow.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+              Remarks (Required)
+            </label>
+            <textarea
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              className={`w-full p-3 rounded-lg border transition-colors duration-200 ${
+                theme === 'dark' 
+                  ? 'bg-slate-700 border-slate-600 text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500' 
+                  : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+              }`}
+              rows={3}
+              placeholder="Please provide reason for returning to previous approver..."
+              maxLength={500}
+              required
+            />
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2 mt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowReturnApproverConfirm(false)
+                setRemarks('')
+              }}
+              className="w-full sm:w-auto"
+              disabled={isProcessing}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleReturnApprover}
+              disabled={isProcessing || !remarks.trim()}
+              className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white disabled:opacity-50"
+            >
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Return to Approver
             </Button>
           </DialogFooter>
         </DialogContent>
